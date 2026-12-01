@@ -2,8 +2,10 @@ open Format
 open Config
 
 (* Boehm GC の初期 heap サイズ (KB)。gc.h の GC_INIT() が GC_INITIAL_HEAP_SIZE (bytes) を
-   読んで heap をこのサイズまで広げる。ベンチは --heap-size で上書きできる。 *)
-let default_heap_kb = 1024
+   読んで heap をこのサイズまで広げる。ベンチは --heap-size で上書きできる。
+   ベンチの既定 (Bench_config.default_heap_kb) と同じ 8MB にして、-c の単体実行でも
+   ベンチと同じ GC 条件で動くようにする（1MB だと Boehm の heap 拡張の挙動が時間を左右する）。 *)
+let default_heap_kb = 8 * 1024
 
 let gc_ini_heap_var_of heap_kb = Printf.sprintf "-D GC_INITIAL_HEAP_SIZE=%d " (heap_kb * 1024)
 

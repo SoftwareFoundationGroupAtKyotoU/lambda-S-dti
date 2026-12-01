@@ -167,11 +167,11 @@ typed ソースで多相関数を単相版に複製している対象（church-4
 
 ### GC heap
 
-- Boehm GC の初期 heap は `--heap-size <bytes>`（既定 `Bench_config.default_heap_size` = 8388608 = 8MB、1024 の倍数）。
-  ML 側は clang の `-D GC_INITIAL_HEAP_SIZE=<bytes>`（`Builder.build_clang_cmd`）、
-  grift 側は `grift -m <bytes/1024>`（KB 単位。生成 C の `GC_INITIAL_HEAP_SIZE`、
+- Boehm GC の初期 heap は `--heap-size <KB>`（既定 `Bench_config.default_heap_kb` = 8192 = 8MB）。
+  ML 側は clang の `-D GC_INITIAL_HEAP_SIZE=<KB*1024>`（`Builder.build_clang_cmd`）、
+  grift 側は `grift -m <KB>`（生成 C の `GC_INITIAL_HEAP_SIZE`、
   LLVM バックエンドでは runtime の `-D` になる）で同じ値を渡す。
-  単体コンパイル（`lSdti -c`）は従来どおり 1MB（`Builder.default_heap_size`）。
+  単体コンパイル（`lSdti -c`）も同じ 8MB（`Builder.default_heap_kb`）。
   ベンチの既定を 8MB にしている理由（1MB・4MB では GC 回数が偽参照に左右され、16MB 以上では church の計測にページフォルトが入る）は [todo.md](todo.md) の「小さい heap での計測アーティファクト」を参照。
 - ML 側は 1 プロセスで全 mutant を順に計測し、grift 側は mutant ごとに別プロセスで
   計測する（grift 側は driver を差し込めないため）。

@@ -783,7 +783,6 @@ let toC_crcs ~config crcs =
   let static_crc_names =
     ["crc_id"; "crc_inj_INT"; "crc_inj_BOOL"; "crc_inj_UNIT"; "crc_inj_FN"; "crc_inj_LI"; "crc_inj_RF"; "crc_inj_AR"]
     @ List.filter_map (fun (c, name) -> if check_has_tv c then None else Some name) crcs
-    (* drop crc that has tv because alloc_crc does not intern it *)
   in
   let crcinit =
     if config.hash then
