@@ -5,8 +5,6 @@
 #include "types.h"
 #include "blame.h"
 #include "tpl.h"
-#include <stdio.h>
-#include <stdlib.h>
 #include <gc.h>
 
 #ifdef CAST
@@ -94,9 +92,8 @@ static inline ground_ty ground_ty_of_tag(ptag tag) {
 		case PTAG_INT: return G_INT;
 		case PTAG_BOOL_UNIT_CHAR:
 		case PTAG_BOXED:
-			// omit ambiguous part
-			fprintf(stderr, "ground_ty_of_tag: ambiguous ptag %d\n", tag);
-			exit(1);
+			// tag_of disambiguates these before falling here
+			__builtin_unreachable();
 	}
 }
 
