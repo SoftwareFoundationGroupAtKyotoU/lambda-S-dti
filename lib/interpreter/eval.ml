@@ -626,7 +626,7 @@ module CC = struct
       print_debug "cons <-- %a, %a@." Pp.CC.pp_value v Pp.pp_ty u;
       begin match v with
       | RefV ({ contents = v, u' } as rv) ->
-        let u'' = try unify_meet u' u with Typing.Type_error _ -> raise @@ Blame (Utils.Error.dummy_range, Pos) in (* TODO *)
+        let u'' = try unify_meet u' u with Unify.Unify_error _ -> raise @@ Blame (Utils.Error.dummy_range, Pos) in (* TODO *)
         if u'' = u' then
           consume ~config psi
         else begin
@@ -636,7 +636,7 @@ module CC = struct
           consume ~config psi
         end
       | ArrayV ({ contents = vs, u' } as rv) ->
-        let u'' = try unify_meet u' u with Typing.Type_error _ -> raise @@ Blame (Utils.Error.dummy_range, Pos) in (* TODO *)
+        let u'' = try unify_meet u' u with Unify.Unify_error _ -> raise @@ Blame (Utils.Error.dummy_range, Pos) in (* TODO *)
         if u'' = u' then
           consume ~config psi
         else begin

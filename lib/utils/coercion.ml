@@ -94,6 +94,11 @@ let rec make_s_coercion ~monotonic u1 (r, p) u2 = match u1, u2 with
   | TyDyn, TyVar tv -> CTvProj (tv, (r, p))
   | _ -> raise @@ Coercion_bug (Format.asprintf "cannot exist such coercion: %a and %a in %a" Pp.pp_ty u1 Pp.pp_ty u2 Utils.Error.pp_range r)
   
+(* Any fixed base type is allowed for dummy base type *)
+let dummy_base_type = TyUnit
+
+let occurs_in_coercion tv c = TV.mem tv (Ftv.ftv_coercion c)
+
 let rec compose ~(config:Config.t) c1 c2 = (* TODO : blame *)
   let debug = config.debug in
   let monotonic = config.monotonic in
@@ -109,6 +114,10 @@ let rec compose ~(config:Config.t) c1 c2 = (* TODO : blame *)
   | CTvProj ((a1, _ as tv), p), CTvInj ((a2, _), q) when a1 = a2 -> CTvProjInj (tv, p, q)
   (* X! ;;; t *)
   | CTvInj (tv, p), CId TyDyn -> CTvInj (tv, p)
+  | CTvInj ((_, uref as tv), _), (CSeq (CProj (t, q), _) as c2) when occurs_in_coercion tv c2 ->
+    if debug then fprintf err_formatter "DTI: %a is instantiated to %a (occurs check)@." Pp.pp_ty (TyVar tv) Pp.pp_ty dummy_base_type;
+    uref := Some dummy_base_type;
+    CFail (tag_of_ty dummy_base_type, q, t)
   | CTvInj ((_, uref as tv), (r, p)), CSeq (CProj (Fn, _), c2) ->
     let x1, x2 = fresh_tyvar (), fresh_tyvar () in
     if debug then fprintf err_formatter "DTI: %a is instantiated to %a@." Pp.pp_ty (TyVar tv) Pp.pp_ty (TyFun (x1, x2));
@@ -200,6 +209,10 @@ let rec compose ~(config:Config.t) c1 c2 = (* TODO : blame *)
   | CSeq (c1, CInj t), CSeq (CProj (t', p), c2) ->
     if t = t' then compose c1 c2 
     else CFail (t, p, t')
+  | CSeq (_, CInj t) as c1, CTvProj ((_, uref as tv), q) when occurs_in_coercion tv c1 ->
+    if debug then fprintf err_formatter "DTI: %a is instantiated to %a (occurs check)@." Pp.pp_ty (TyVar tv) Pp.pp_ty dummy_base_type;
+    uref := Some dummy_base_type;
+    CFail (t, q, tag_of_ty dummy_base_type)
   | CSeq (c1, CInj Fn), CTvProj ((_, uref as tv), (r, p)) ->
     let x1, x2 = fresh_tyvar (), fresh_tyvar () in
     if debug then fprintf err_formatter "DTI: %a is instantiated to %a@." Pp.pp_ty (TyVar tv) Pp.pp_ty (TyFun (x1, x2));
@@ -309,7 +322,7 @@ let rec compose ~(config:Config.t) c1 c2 = (* TODO : blame *)
       let u1 = unify_meet u11 u21 in
       let u2 = unify_meet u12 u22 in
       CMRef (u1, u2)
-    with Typing.Type_error _ -> CFail (Rf, (Utils.Error.dummy_range, Pos), Rf) end (* TODO *)
+    with Unify_error _ -> CFail (Rf, (Utils.Error.dummy_range, Pos), Rf) end (* TODO *)
   | CArray (c_r1, c_w1), CArray (c_r2, c_w2) ->
     let c_r = compose c_r1 c_r2 in
     let c_w = compose c_w2 c_w1 in
@@ -322,5 +335,5 @@ let rec compose ~(config:Config.t) c1 c2 = (* TODO : blame *)
       let u1 = unify_meet u11 u21 in
       let u2 = unify_meet u12 u22 in
       CMArray (u1, u2)
-    with Typing.Type_error _ -> CFail (Ar, (Utils.Error.dummy_range, Pos), Ar) end (* TODO *)
+    with Unify_error _ -> CFail (Ar, (Utils.Error.dummy_range, Pos), Ar) end (* TODO *)
   | _ -> raise @@ Coercion_bug "cannot compose coercions"

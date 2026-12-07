@@ -85,11 +85,11 @@ let rec make_static_proj_coercion ~monotonic u (r, p) = match normalize_type u w
     let n = List.length us in
     CSeq (CProj (Tp n, (r, p)), CTuple (List.map (fun u -> make_static_proj_coercion ~monotonic u (r, p)) us))
   | TyRef u ->
-    if monotonic then CSeq (CProj (Rf, (r, p)), CMRef (u, TyDyn))
-    else CSeq (CProj (Rf, (r, p)), CRef (make_static_proj_coercion ~monotonic u (r, p), make_static_inj_coercion ~monotonic u (r, p)))
+    if monotonic then CSeq (CProj (Rf, (r, p)), CMRef (TyDyn, u))
+    else CSeq (CProj (Rf, (r, p)), CRef (make_static_proj_coercion ~monotonic u (r, p), make_static_inj_coercion ~monotonic u (r, neg p)))
   | TyArray u ->
-    if monotonic then CSeq (CProj (Ar, (r, p)), CMArray (u, TyDyn))
-    else CSeq (CProj (Ar, (r, p)), CArray (make_static_proj_coercion ~monotonic u (r, p), make_static_inj_coercion ~monotonic u (r, p)))
+    if monotonic then CSeq (CProj (Ar, (r, p)), CMArray (TyDyn, u))
+    else CSeq (CProj (Ar, (r, p)), CArray (make_static_proj_coercion ~monotonic u (r, p), make_static_inj_coercion ~monotonic u (r, neg p)))
   | TyVar tv -> CTvProj (tv, (r, p))
   | TyCoercion _ -> raise @@ Normalize_bug "static_proj: TyCoercion is inserted"
   | TyDyn -> raise @@ Normalize_bug "static_proj: not static"
@@ -102,10 +102,10 @@ and make_static_inj_coercion ~monotonic u (r, p) = match normalize_type u with
     CSeq (CTuple (List.map (fun u -> make_static_inj_coercion ~monotonic u (r, p)) us), CInj (Tp n))
   | TyRef u ->
     if monotonic then CSeq (CMRef (u, TyDyn), CInj Rf)
-    else CSeq (CRef (make_static_proj_coercion ~monotonic u (r, p), make_static_inj_coercion ~monotonic u (r, p)), CInj Rf)
+    else CSeq (CRef (make_static_inj_coercion ~monotonic u (r, p), make_static_proj_coercion ~monotonic u (r, neg p)), CInj Rf)
   | TyArray u ->
     if monotonic then CSeq (CMArray (u, TyDyn), CInj Ar)
-    else CSeq (CArray (make_static_proj_coercion ~monotonic u (r, p), make_static_inj_coercion ~monotonic u (r, p)), CInj Ar)
+    else CSeq (CArray (make_static_inj_coercion ~monotonic u (r, p), make_static_proj_coercion ~monotonic u (r, neg p)), CInj Ar)
   | TyVar tv -> CTvInj (tv, (r, p))
   | TyCoercion _ -> raise @@ Normalize_bug "static_inj: TyCoercion is inserted"
   | TyDyn -> raise @@ Normalize_bug "static_inj: not static"
@@ -174,6 +174,7 @@ let rec normalize_coercion ~monotonic c = match c with
       | _ -> CList s'
     end
   | CTuple ss ->
+    let ss = List.map (normalize_coercion ~monotonic) ss in
     let rec check_id l r = match l with
     | CId u :: t -> check_id t (u :: r)
     | _ :: _ -> (false, r) (* r is dummy *)

@@ -294,6 +294,8 @@ module Gradual = struct
     ["(fun (f:?) -> f (); f true) (fun x -> x)", "?", "blame-", "blame-"];
     ["(fun (f:?) -> let d = f 2 in f true) (fun (x:?) -> x)", "?", "true: bool => ?", "true<<id{bool};bool!>>"];
     ["(fun (f:?) -> let d = f 2 in f true) (fun x -> x)", "?", "blame-", "blame-"];
+    (* occurs check *)
+    ["let d = (fun x -> x (x : ?)) (fun y -> y) in 0", "int", "0", "blame+"];
   ]
 
   let let_poly ~config = ext ~config [
@@ -426,7 +428,11 @@ module Monotonic = struct
       "r := (f, r)", "unit", "()", "()", "()";
       "let g (x : ((? -> int) * ((int -> ?) * ?) ref) ref) = match !x with (y, z) -> (y:?) 42", "((? -> int) * ((int -> ?) * ?) ref) ref -> ?", "<fun>", "<fun>", "<fun>";
       "g r", "?", "42: int => ?", "42<<id{int};int!>>", "42<<id{int};int!>>";
-    ]
+    ];
+    (* monotonic: incompatible refinement of the same cell is blamed (not a crash) *)
+    ["let r = ref (1 : ?) in let x = ((r : ?) : int ref) in let y = ((r : ?) : bool ref) in 0", "int", "0", "blame+", "0"];
+    ["let f = fun x -> let a = ((x : ?) : ? ref) in let b = ((x : ?) : int ref) in b in !(f (ref 1))", "int", "1", "1", "1"];
+    ["let f = fun (x : 'a) -> let r = ((ref x : ?) : ('a -> int) ref) in 0 in f 1", "int", "0", "blame+", "0"];
   ]
 end
 
