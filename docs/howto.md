@@ -136,13 +136,22 @@ typed ソースで多相関数を単相版に複製している対象（church-4
   コード生成時 `Not_found` は解消済み（2026-09-27 確認: 全アブレーション軸 ×
   650 mutant でコード生成・コンパイルが通り、untypedALHMT では全 mutant の標準出力が一致）。
   fsm は 1 mutant あたり 2 行出力するため `test/check_mutants.exe`（1 mutant 1 行前提）では検査できない。
-- driver 入力: `samples/input/<name>.txt`（`--static` は `<name>_fs.txt`。どのベンチも両者は同じ値）。
-  grift_benchmark の入力は、Grift 論文の部分型付け実験（[Gradual-Typing/benchmarks](https://github.com/Gradual-Typing/benchmarks)
-  の `scripts/grift_partial.sh`）と同じものを `inputs/` から取っている:
-  fft = `medium1`（65536）、blacksholes = `blackscholes/in_4K`（1 行 1 項目に変換）、
-  ray = `fast`（1）、array = `fast`（500 100000）、quicksort = `in_descend1000`。
-  例外は n_body（20000。Grift の `fast` = 2000 は短すぎ、`slow` = 100000 は長すぎる）と
-  tak（22 16 8。Grift の `slow` = 40 20 11 は 1 回 20 秒を超える）。
+- driver 入力: `samples/input/<name>.txt`（`--static` は `<name>_fs.txt`。grift_benchmark は両者が同じ値、
+  evenodd/fold/incsum/map/mklist/zipwith は `_fs` の方が大きい）。
+  grift_benchmark の入力は [Gradual-Typing/benchmarks](https://github.com/Gradual-Typing/benchmarks) の `inputs/` から取っている。
+  Grift 論文の部分型付け実験（`scripts/grift_partial.sh`）と同じものは
+  fft = `medium1`（65536）、blacksholes = `blackscholes/in_4K`（1 行 1 項目に変換）、ray = `fast`（1）。
+  それ以外は:
+  array = `fast`（500 100000。grift_partial は `slow` = 500 1000000）、
+  quicksort = `in_descend10000`（grift_partial は `in_descend1000`）、
+  n_body = 20000（Grift の `fast` = 2000 は短すぎ、`slow` = 100000 は長すぎる）、
+  tak = 22 16 8（Grift の `slow` = 40 20 11 は 1 回 20 秒を超える）。
+- ML 側は 1 プロセスで全 mutant を順に計測し、grift 側は mutant ごとに別プロセスで
+  計測する（grift 側は driver を差し込めないため）。
+- どちらも計測前に計測しない実行を `Bench_config.warmup`（5）回行う。grift 側は
+  `(benchmark)` を warmup 回呼んでから `(time (benchmark))` を `-i` 回呼ぶ（入力はその分繰り返す）。
+  warmup がないと grift の 1 回目は約 1.8 倍遅く、5 回目まで下がり続けていた。
+  cast-profiler 用のバイナリはプロセス全体で数えるので warmup せず 1 回だけ実行する。
 - grift 比較用ソース: `samples/src_grift/{original,grift_benchmark}/<name>.grift`。
   `--grift` は `grift`（racket 実装、`GRIFT` 環境変数でパス上書き可）を要する。
   `GTP_benchmark` には対応する `.grift` が無いため `--grift` では自動的にスキップされる。
@@ -151,8 +160,8 @@ typed ソースで多相関数を単相版に複製している対象（church-4
   `logs/<ts>/bench/`（計測ドライバと `.out`）、
   `--grift` 時は `GRIFTLLVM<M|G>_<name>.jsonl` / `GRIFTC<M|G>_<name>.jsonl` と
   `logs/<ts>/GRIFTC<M|G>/`（C バックエンドの生成 C）。
-- `<MODE>` は `<S|A|STATIC><E|L><H|N>`（例 `SLH` = S・lazy・no-hash、
-  `STATICEN` = STATIC・eager・no-hash）。grift 側は `GRIFTLLVM<M|G>`（grift 既定の LLVM バックエンド）/
+- `<MODE>` は `<untyped|typed><A|S|STATIC><L|E><H|h><M|G><T|t>`（`Bench_target.ablation_mode_str`。
+  例 `untypedALHMT` = 基準、`untypedSTATICEhGT` = fully-static 参照ビルド）。grift 側は `GRIFTLLVM<M|G>`（grift 既定の LLVM バックエンド）/
   `GRIFTC<M|G>`（C バックエンド）/ `GRIFTC<M|G>S`（C バックエンド + `--static`、`--static` 時のみ）。
   `M` = `--monotonic-references`、`G` = guarded。`cast` / `longest` は C バックエンド +
   `--cast-profiler` で計測し、`GRIFTC<M|G>` の行に入る（`GRIFTLLVM<M|G>` 側は null）。
@@ -161,8 +170,9 @@ typed ソースで多相関数を単相版に複製している対象（church-4
 - ML 側 mutant と grift 側 mutant は **同じ `mutant_index`（スロットの出現順で
   番号付け）** で対応する。
 - JSONL の各行のフィールド:
-  `mode, mutant_index, after_mutate, times_sec, mem, cast, inference, longest`。
-  `times_sec` / `mem` / `cast` / `inference` / `longest` は C 側の計測・profile
+  `mode, mutant_index, after_mutate, times_sec, mem, cast, inference, longest` と、
+  ML 側のみ profile カウンタ（`compose` / `compose_cached` / `alloc` / `coerce_*` / `dti_*` など）。
+  `times_sec` 以降は C 側の計測・profile
   ドライバ（`Bench_compiler.generate_bench_sources`、`benchC/bench_json.c`）が後から書き戻す。
 
 ### GC heap
@@ -173,12 +183,6 @@ typed ソースで多相関数を単相版に複製している対象（church-4
   LLVM バックエンドでは runtime の `-D` になる）で同じ値を渡す。
   単体コンパイル（`lSdti -c`）も同じ 8MB（`Builder.default_heap_kb`）。
   ベンチの既定を 8MB にしている理由（1MB・4MB では GC 回数が偽参照に左右され、16MB 以上では church の計測にページフォルトが入る）は [todo.md](todo.md) の「小さい heap での計測アーティファクト」を参照。
-- ML 側は 1 プロセスで全 mutant を順に計測し、grift 側は mutant ごとに別プロセスで
-  計測する（grift 側は driver を差し込めないため）。
-- どちらも計測前に計測しない実行を `Bench_config.warmup`（5）回行う。grift 側は
-  `(benchmark)` を warmup 回呼んでから `(time (benchmark))` を `-i` 回呼ぶ（入力はその分繰り返す）。
-  warmup がないと grift の 1 回目は約 1.8 倍遅く、5 回目まで下がり続けていた。
-  cast-profiler 用のバイナリはプロセス全体で数えるので warmup せず 1 回だけ実行する。
 
 ### 実行（Docker）
 
