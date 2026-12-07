@@ -22,8 +22,7 @@ def prune_empty_dirs(root: str) -> None:
 from plot_relative import plot_relative, plot_static_summary
 from plot_scattered import plot_scattered
 from plot_metric import plot_metric
-from plot_compare import plot_compare
-from plot_stacked_time import run as run_plot_stacked_time  # 累積性能グラフ
+from plot_cumulative import run as run_plot_cumulative  # 累積性能グラフ
 from plot_derived_metrics import run as run_plot_derived_metrics  # 派生指標（hit率・深さ・弾力性など）
 
 EXTRA_METRICS = ["cast", "inference", "mem", "longest"]
@@ -51,7 +50,7 @@ def plot_one(base, comp):
 
 def run_plots(base, comps, date_dir):
     """comps 全部をまとめた図と、comp 1つずつの図を出す（mutant の計測ログ）。
-    累積性能グラフ（cumulative）は plot_stacked_time が同じ組み合わせで別に描く。"""
+    累積性能グラフ（cumulative）は plot_cumulative が同じ組み合わせで別に描く。"""
     print(f"\n[DEBUG] ---> run_plots 開始: base={base}, comps={comps}")
     present = [c for c in comps if check_pair_exists(date_dir, base, c, False)]
     for c in comps:
@@ -75,7 +74,7 @@ def main():
         run_plots(base, comps, date_dir)
 
     print("\n=== Processing Cumulative Plots ===")
-    run_plot_stacked_time(date_dir, pairs=TARGET_PAIRS)
+    run_plot_cumulative(date_dir, pairs=TARGET_PAIRS)
 
     print("\n=== Processing Static Logs ===")
     for base, comps in STATIC_SUMMARY_GROUPS:

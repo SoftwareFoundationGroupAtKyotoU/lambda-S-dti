@@ -1,4 +1,4 @@
-# plot_stacked_time.py
+# plot_cumulative.py
 #
 # 累積性能グラフ（cumulative performance plot）を描く。手法は次の2論文に従う:
 #
@@ -125,7 +125,7 @@ def collect(date_dir: str) -> Dict[str, Dict[str, ModeSeries]]:
                 means[index] = mean
         if not means:
             # times_sec が空（コンパイルのみ）か全部 0（タイマ分解能未満）で overhead 比が定義できない
-            print(f"[plot_stacked_time] skip {fname}: no mutant has a positive mean time")
+            print(f"[plot_cumulative] skip {fname}: no mutant has a positive mean time")
             continue
         data.setdefault(bench, {})[mode] = ModeSeries(mode, means, max_index)
     return data
@@ -241,7 +241,7 @@ def run_group(data: Dict[str, Dict[str, ModeSeries]], group: Group, point: str,
         base_series = series_by_mode.get(group.baseline_mode)
         base = base_series.endpoint(point) if base_series else None
         if base is None:
-            print(f"[plot_stacked_time] skip {group.label}/{bench}: baseline "
+            print(f"[plot_cumulative] skip {group.label}/{bench}: baseline "
                   f"({group.baseline_mode}, most {point} mutant) not measured")
             continue
         curves = []
@@ -254,7 +254,7 @@ def run_group(data: Dict[str, Dict[str, ModeSeries]], group: Group, point: str,
         if len(curves) < 2:
             # 比較対象のどれも計測していないベンチ（例: Grift の無い fsm）は、基準だけの図になるので描かない
             del rows[len(rows) - len(curves):]
-            print(f"[plot_stacked_time] skip {group.label}/{bench}: no compared mode measured")
+            print(f"[plot_cumulative] skip {group.label}/{bench}: no compared mode measured")
             continue
         plot_benchmark(bench, group.title, curves, baseline_label(group, point), n, m,
                        out_dir, f"plot_{bench}_{group.label}_cumulative.png")
@@ -270,7 +270,7 @@ def run(date_dir: str, point: str = DEFAULT_BASELINE_POINT,
         n: float = DEFAULT_N, m: float = DEFAULT_M, pairs=TARGET_PAIRS) -> int:
     data = collect(date_dir)
     if not data:
-        print(f"[plot_stacked_time] no timed (non-static) logs in {date_dir}")
+        print(f"[plot_cumulative] no timed (non-static) logs in {date_dir}")
         return 0
 
     out_dir = os.path.join(date_dir, OUTDIR)
@@ -292,7 +292,7 @@ def run(date_dir: str, point: str = DEFAULT_BASELINE_POINT,
                 for g in groups_from_pairs(pairs))
             if rows and is_combined:
                 write_summary(md, group.title, rows, baseline_label(group, point), n, m)
-    print(f"[plot_stacked_time] wrote {written} cumulative plots and summary.md to {out_dir}")
+    print(f"[plot_cumulative] wrote {written} cumulative plots and summary.md to {out_dir}")
     return written
 
 
@@ -309,7 +309,7 @@ def main() -> None:
 
     setup_plot_style()
     date_dir = args.log_dir or latest_date_dir("logs")[1]
-    print(f"[plot_stacked_time] using {date_dir}")
+    print(f"[plot_cumulative] using {date_dir}")
     run(date_dir, args.baseline_point, args.N, args.M)
 
 

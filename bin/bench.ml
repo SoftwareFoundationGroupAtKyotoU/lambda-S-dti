@@ -103,7 +103,6 @@ let () =
   (* Phase 7: C コード生成（Gradti 側）/ grift ソース生成。clang はまだ呼ばない。 *)
   let gradti_batches, grift_batches =
     Bench_phases.run ~num:7 ~name:"code generation" (fun () ->
-      (* Gradti は @ / :: の両辺を右から評価するので、let で順序を固定する *)
       let gradti_dyn =
         if !dynamize then
           [ Bench_compiler.prepare_batch ~heap_kb ~log_dir ~itr ~label:"dynamize"

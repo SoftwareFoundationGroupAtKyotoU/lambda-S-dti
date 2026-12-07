@@ -1,5 +1,7 @@
 # plot_herman.py
 import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # scripts/ の benchviz を読む
 import numpy as np
 import matplotlib.pyplot as plt
 from typing import List, Union

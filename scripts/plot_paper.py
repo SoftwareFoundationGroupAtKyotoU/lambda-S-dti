@@ -1,7 +1,7 @@
 # plot_paper.py
 #
 # 論文（lsdti-compiler-paper）の評価節で使う 30 枚の図を、論文用のラベル・スタイルで描く。
-# データの読み込み・フィルタ・baseline は plot_stacked_time（累積グラフ）と
+# データの読み込み・フィルタ・baseline は plot_cumulative（累積グラフ）と
 # plot_relative（相対グラフ, zigzag 版）とまったく同じ関数を使い、変えるのは
 # ラベル・スタイルと、相対グラフの x 軸の目盛り（k/N のビン境界）だけ。
 #
@@ -34,7 +34,7 @@ from benchviz import (
     get_config, get_plot_style, ingest_latest_as_map, latest_date_dir, ratio_with_delta_ci,
 )
 from plot_relative import apply_smart_log2_scale
-from plot_stacked_time import (
+from plot_cumulative import (
     DEFAULT_M, DEFAULT_N, _OVERHEAD_TICKS, collect, overheads,
 )
 
@@ -108,7 +108,7 @@ def save(fig, path: str, backup_root: str, paper_root: str, tight: bool = True) 
 
 
 # =========================
-# 累積グラフ（plot_stacked_time.plot_benchmark と同じ曲線）
+# 累積グラフ（plot_cumulative.plot_benchmark と同じ曲線）
 # =========================
 
 def color(mode: str, i: int) -> str:
