@@ -143,6 +143,7 @@ let kNorm_funs ppf state ~config =
 let closure ppf state ~config =
   print_title ppf "Closure";
   let _, known, args = state.compile_env in
+  Static_manage.reset ();
   let p = state.program
           |> Closure.toCls ~tvs_opt:config.tvs_opt known args
           |> Static_manage.static_program
@@ -156,11 +157,6 @@ let toC ppf state ~config ~bench =
   let c_code = ToC.toC_program ~config ~bench state.program in
   let str_c = asprintf "%a" Pp.C.pp_program c_code in
   fprintf ppf "%s@." str_c;
-  Static_manage.TyManager.init ();
-  Static_manage.RangeManager.init ();
-  Static_manage.CrcManager.init ();
-  Static_manage.CrcTmpManager.init ();
-  Static_manage.StrManager.init ();
   str_c
 
 (* mutation 対象の項。ベンチ対象は bundle 済みの単一の式である前提。 *)

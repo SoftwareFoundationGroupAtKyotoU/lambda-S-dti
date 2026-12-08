@@ -73,6 +73,16 @@ let fast_inj : (id, tag) Hashtbl.t = Hashtbl.create 256
 let fast_proj : (id, tag * range * polarity) Hashtbl.t = Hashtbl.create 256
 let fast_proj_tp : (id, int * range * polarity) Hashtbl.t = Hashtbl.create 256
 
+let reset () =
+  TyManager.init ();
+  RangeManager.init ();
+  CrcManager.init ();
+  CrcTmpManager.init ();
+  StrManager.init ();
+  Hashtbl.reset fast_inj;
+  Hashtbl.reset fast_proj;
+  Hashtbl.reset fast_proj_tp
+
 let register_fast_crc x c = match c with
   | CSeq (CId _, CInj (I | B | U | F | C | S | Fn | Li | Rf | Ar as g)) -> Hashtbl.replace fast_inj x g
   | CSeq (CId _, CInj (Tp _)) -> Hashtbl.replace fast_inj x (Tp 0)
