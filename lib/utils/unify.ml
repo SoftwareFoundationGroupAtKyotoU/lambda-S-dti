@@ -184,9 +184,7 @@ let rec unify_meet u1 u2 = match u1, u2 with
   | TyChar, TyChar -> TyChar
   | TyString, TyString -> TyString
   | TyDummy, TyDummy -> TyDummy
-  | TyDyn, u | u, TyDyn ->
-    unify @@ CConsistent (u, TyDyn);
-    u
+  | TyDyn, u | u, TyDyn -> u
   | TyVar tv, u | u, TyVar tv ->
     unify @@ CConsistent (u, TyVar tv);
     TyVar tv
@@ -196,7 +194,7 @@ let rec unify_meet u1 u2 = match u1, u2 with
     TyFun (u1, u2)
   | TyList u1, TyList u2 ->
     TyList (unify_meet u1 u2)
-  | TyTuple us1, TyTuple us2 ->
+  | TyTuple us1, TyTuple us2 when List.length us1 = List.length us2 ->
     TyTuple (List.map2 (fun u1 u2 -> unify_meet u1 u2) us1 us2)
   | TyRef u1, TyRef u2 -> TyRef (unify_meet u1 u2)
   | TyArray u1, TyArray u2 -> TyArray (unify_meet u1 u2)

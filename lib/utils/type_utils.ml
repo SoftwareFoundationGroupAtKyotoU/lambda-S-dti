@@ -55,7 +55,8 @@ let rec is_equal u1 u2 = match u1, u2 with
   | TyFun (u11, u12), TyFun (u21, u22) ->
     (is_equal u11 u21) && (is_equal u12 u22)
   | TyList u1, TyList u2 -> is_equal u1 u2
-  | TyTuple us1, TyTuple us2 -> List.fold_left2 (fun b u1 u2 -> b && u1 = u2) true us1 us2
+  | TyTuple us1, TyTuple us2 when List.length us1 = List.length us2 ->
+    List.for_all2 is_equal us1 us2
   | TyRef u1, TyRef u2 -> is_equal u1 u2
   | TyArray u1, TyArray u2 -> is_equal u1 u2
   | _ -> false

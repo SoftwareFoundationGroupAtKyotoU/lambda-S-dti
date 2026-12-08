@@ -110,7 +110,7 @@ and make_static_inj_coercion ~monotonic u (r, p) = match normalize_type u with
   | TyCoercion _ -> raise @@ Normalize_bug "static_inj: TyCoercion is inserted"
   | TyDyn -> raise @@ Normalize_bug "static_inj: not static"
 
-let rec make_static_projinj_coercion ~monotonic (r1, p1) u (r2, p2) = match u with
+let rec make_static_projinj_coercion ~monotonic (r1, p1) u (r2, p2) = match normalize_type u with
   | TyInt | TyBool | TyUnit | TyFloat | TyChar | TyString | TyDummy as g -> CSeq (CProj (tag_of_ty g, (r1, p1)), CSeq (CId g, CInj (tag_of_ty g)))
   | TyFun (u1, u2) ->
     let c1 = make_static_projinj_coercion ~monotonic (r2, neg p2) u1 (r1, neg p1) in
