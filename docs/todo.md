@@ -81,16 +81,26 @@ ML 側のベンチ driver は 1 プロセスで全 mutant を順に計測する�
 
 現在の「ポインタ/整数の下位ビットを盗んでタグ化する」方式を、IEEE754 の double が持つ NaN のペイロードビット（quiet NaN で約51bit）を使ってタグと小さな payload を埋め込む「NaN タギング」方式に置き換えることを、より抜本的な将来の再設計として検討する。JS エンジン（V8 の Smi/HeapObject、JavaScriptCore の NaN-boxing 等）で使われる手法で、ポインタか即値かを下位ビットで判別する現行方式より柔軟に型を詰め込める可能性がある。ただし `value` の表現（`libC/types.h:42` の `typedef intptr_t value;`）や `tag_value`/`untag_value`/`cast`/`coerce` 全体に及ぶ大規模な再設計になるため、実際に着手するかどうかは別途判断する
 
-## blame ラベルの伝播が未実装
+## monotonic ref/array の blame ラベルが未実装（当面は追加しない）
 
-monotonic reference/array の deref・subst（`GetExp`/`PutExp`/`DerefExp`/`SubstExp`）で `make_s_coercion` を呼ぶ際、実際の blame range/polarity ではなく `Utils.Error.dummy_range, Pos` を仮置きしている。`compose` が `CMRef`/`CMArray` の unify に失敗して `CFail` を生成する箇所も同様に dummy range を使っている。C ランタイム側の `make_s_coercion`（`libC/crc.c:883`）にも同じ制約がコメントで明記されている。
+方針・議論は [issue #8](https://github.com/SoftwareFoundationGroupAtKyotoU/lambda-S-dti/issues/8) を参照。
 
-- `lib/utils/coercion.ml:97` — `compose` 冒頭の `(* TODO: blame *)`
-- `lib/utils/coercion.ml:312,325` — `CMRef`/`CMArray` の unify 失敗時に生成する `CFail` が dummy range 固定
-- `lib/interpreter/eval.ml:222,242,276,301,620,624,630,634` — `DerefExp`/`SubstExp`/`GetExp`/`PutExp` の monotonic 経路
-- `libC/crc.c:883` — `make_s_coercion`（C 版）が同じ理由で blame label 未対応とコメントされている
+monotonic reference/array の失敗は、実際の blame range/polarity ではなく `Utils.Error.dummy_range, Pos`（C ランタイムでは `blame(0, 0)`）で報告している。
 
-正しい blame range を持たせるには、これらの呼び出し元まで元の cast 式の range を伝播させる必要がある（未調査）。
+- **インタプリタ**:
+  - deref/subst/get/put（`GetExp`/`PutExp`/`DerefExp`/`SubstExp`）の monotonic 経路が `make_s_coercion` を呼ぶとき。
+  - `consume`（psi の処理）が meet に失敗したとき。
+- **`compose`**（`lib/utils/coercion.ml`）: `CMRef`/`CMArray` の meet に失敗したときに作る `CFail`。冒頭に `(* TODO: blame *)` がある。
+- **C ランタイム**:
+  - `make_s_coercion`（`libC/crc.c`）にも同じ制約がコメントで書かれている。
+  - `cannot_unify`（`libC/ty.c`）と `cannot_unify_crc`（`libC/crc.c`）は `blame(0, 0)` 固定。
+  - `write_from_dyn`（`libC/capp.h`）の射影はラベル 0 固定。
+
+**当面追加しない理由**: 比較対象の Grift も monotonic では blame を追跡していない（Gradual-Typing/Grift master 5fa76f8 時点）。
+- 固定のメッセージを出すだけ: `"Monotonic references do not currently track blame"` / `"inconsistent types"` / `"Monotonic ref write error"`。
+- injection もラベルを持たない。
+
+**追加する場合**は Siek et al. (ESOP'15) §5 のラベル付き型（merge △、P ⇒ Q、blame 集合）と Almahallawi & Siek (WGT'20) の正規形 coercion に沿う。詳細は issue #8 を参照。
 
 なお `lib/backend/toC.ml` の `monotonic_dummy_range`（deref/subst/get/put 向けの効率的な coercion 生成パス、[history.md](history.md) 参照）は名前が似ているが別物: こちらは「`TyDyn` との合流点を判定するための、コンパイル時にのみ使う実体のないダミー range」であり、上記の「実行時 blame に本来必要な range が来ていない」という問題とは無関係。
 
