@@ -93,7 +93,9 @@ extern int compose_max_depth;  // compose の再帰深さの最大
 // extern long long tyapp_num;    // 型適用でクロージャを複製した回数
 // extern long long fun_alloc_num;   // クロージャ（fun）を GC_MALLOC した回数
 extern int coerce_kind[8];     // coerce する coercion の crc_kind の内訳
+#ifndef STATIC
 extern int dti_by_ground[N_GROUND_TY];   // dti() が解決した ground_type の内訳
+#endif
 #endif //PROFILE
 
 #endif //TYPES_H

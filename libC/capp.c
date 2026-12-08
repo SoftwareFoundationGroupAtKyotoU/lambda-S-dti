@@ -138,7 +138,7 @@ value cast(value x, ty *t1, ty *t2, uint32_t rid, uint8_t polarity) {			// input
 					#ifdef PROFILE
 					int cur = 1;
 					lst *tmp = (lst*)x;
-					while(tmp->t & 0b1 != 1) {
+					while(tmp != NULL && (tmp->t & 0b1)) { // while tmp is a wrapped list
 						cur++;
 						tmp = tmp->w;
 					}
@@ -162,7 +162,7 @@ value cast(value x, ty *t1, ty *t2, uint32_t rid, uint8_t polarity) {			// input
 						update_longest(1);
 						#else
 						lst *tmp = (lst*)x;
-						while(tmp->t & 0b1 != 1) {
+						while(tmp != NULL && (tmp->t & 0b1)) { // while tmp is a wrapped list
 							cur++;
 							tmp = tmp->w;
 						}
