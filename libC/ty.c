@@ -203,6 +203,24 @@ static void cannot_unify(ty *u1, ty *u2) {
     blame(0, 0);
 }
 
+// whether the type variable tv occurs in u
+static int ty_occurs(ty *u, const ty *tv) {
+    switch (u->tykind) {
+        case TYFUN: return ty_occurs(u->tydat.tyfun.left, tv) || ty_occurs(u->tydat.tyfun.right, tv);
+        case TYLIST: return ty_occurs(u->tydat.tylist, tv);
+        case TYTUPLE:
+            for (int i = 0; i < u->tydat.tytuple.size; i++) {
+                if (ty_occurs(u->tydat.tytuple.tys[i], tv)) return 1;
+            }
+            return 0;
+        case TYREF: return ty_occurs(u->tydat.tyref, tv);
+        case TYARRAY: return ty_occurs(u->tydat.tyarray, tv);
+        case TYVAR: return u == tv;
+        case SUBSTITUTED: return ty_occurs(ty_find(u), tv);
+        default: return 0;
+    }
+}
+
 ty *unify_meet(ty* u1, ty* u2) {
     switch (u1->tykind) {
         case DYN: return u2;
@@ -301,6 +319,7 @@ ty *unify_meet(ty* u1, ty* u2) {
                     return retu;
                 }
                 case TYVAR:
+                    if (ty_occurs(u1, u2)) cannot_unify(u1, u2); // occurs check
                     dti(G_FN, 0, u2);
                     return unify_meet(u1, u2);
                 case SUBSTITUTED: return unify_meet(u1, ty_find(u2));
@@ -317,6 +336,7 @@ ty *unify_meet(ty* u1, ty* u2) {
                     return retu;
                 }
                 case TYVAR:
+                    if (ty_occurs(u1, u2)) cannot_unify(u1, u2);
                     dti(G_LI, 0, u2);
                     return unify_meet(u1, u2);
                 case SUBSTITUTED: return unify_meet(u1, ty_find(u2));
@@ -339,6 +359,7 @@ ty *unify_meet(ty* u1, ty* u2) {
                     return retu;
                 }
                 case TYVAR:
+                    if (ty_occurs(u1, u2)) cannot_unify(u1, u2);
                     dti(G_TP, size, u2);
                     return unify_meet(u1, u2);
                 case SUBSTITUTED: return unify_meet(u1, ty_find(u2));
@@ -355,6 +376,7 @@ ty *unify_meet(ty* u1, ty* u2) {
                     return retu;
                 }
                 case TYVAR:
+                    if (ty_occurs(u1, u2)) cannot_unify(u1, u2);
                     dti(G_RF, 0, u2);
                     return unify_meet(u1, u2);
                 case SUBSTITUTED: return unify_meet(u1, ty_find(u2));
@@ -371,6 +393,7 @@ ty *unify_meet(ty* u1, ty* u2) {
                     return retu;
                 }
                 case TYVAR:
+                    if (ty_occurs(u1, u2)) cannot_unify(u1, u2);
                     dti(G_AR, 0, u2);
                     return unify_meet(u1, u2);
                 case SUBSTITUTED: return unify_meet(u1, ty_find(u2));
@@ -386,12 +409,27 @@ ty *unify_meet(ty* u1, ty* u2) {
                 case BASE_CHAR: dti(G_CHAR, 0, u1); return u2;
                 case BASE_FLOAT: dti(G_FLOAT, 0, u1); return u2;
                 case BASE_STRING: dti(G_STRING, 0, u1); return u2;
-                case TYFUN: dti(G_FN, 0, u1); return unify_meet(u1, u2);
-                case TYLIST: dti(G_LI, 0, u1); return unify_meet(u1, u2);
-                case TYTUPLE: dti(G_TP, u2->tydat.tytuple.size, u1); return unify_meet(u1, u2);
-                case TYREF: dti(G_RF, 0, u1); return unify_meet(u1, u2);
-                case TYARRAY: dti(G_AR, 0, u1); return unify_meet(u1, u2);
                 case BASE_DUMMY: dti(G_DUMMY, 0, u1); return u2;
+                case TYFUN:
+                    if (ty_occurs(u2, u1)) cannot_unify(u1, u2); // occurs check
+                    dti(G_FN, 0, u1);
+                    return unify_meet(u1, u2);
+                case TYLIST:
+                    if (ty_occurs(u2, u1)) cannot_unify(u1, u2);
+                    dti(G_LI, 0, u1);
+                    return unify_meet(u1, u2);
+                case TYTUPLE:
+                    if (ty_occurs(u2, u1)) cannot_unify(u1, u2);
+                    dti(G_TP, u2->tydat.tytuple.size, u1);
+                    return unify_meet(u1, u2);
+                case TYREF:
+                    if (ty_occurs(u2, u1)) cannot_unify(u1, u2);
+                    dti(G_RF, 0, u1);
+                    return unify_meet(u1, u2);
+                case TYARRAY:
+                    if (ty_occurs(u2, u1)) cannot_unify(u1, u2);
+                    dti(G_AR, 0, u1);
+                    return unify_meet(u1, u2);
                 case TYVAR:
                     if (u1 != u2) {
                         u1->tykind = SUBSTITUTED;
