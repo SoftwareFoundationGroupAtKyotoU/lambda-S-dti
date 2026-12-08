@@ -7,3 +7,4 @@ run_test "unit_as_bool_blame.ml" \
 run_test "bool_as_unit_blame.ml" \
   "$(printf "Blame on the expression side:\nFile \"bool_as_unit_blame.ml\", line 2, character 15 -- line 2, character 16")" \
   "skip_static"
+run_test "short_circuit.ml" "truefalsetrue" "skip_static"

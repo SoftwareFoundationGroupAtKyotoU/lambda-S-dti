@@ -168,6 +168,15 @@ module CC = struct
     | CConst c -> KNorm.IConst (Char.code c)
     | FConst f -> KNorm.FConst f
     | SConst s -> KNorm.SConst s
+    (* && and || short-circuit *)
+    | BinOp (And, f1, f2) ->
+      let f1 = k_normalize_exp tvsenv f1 in
+      let f2 = k_normalize_exp tvsenv f2 in
+      insert_let f1 @@ fun x -> IfExp (x, f2, KNorm.IConst 0)
+    | BinOp (Or, f1, f2) ->
+      let f1 = k_normalize_exp tvsenv f1 in
+      let f2 = k_normalize_exp tvsenv f2 in
+      insert_let f1 @@ fun x -> IfExp (x, KNorm.IConst 1, f2)
     | BinOp (op, f1, f2) ->
       let f1 = k_normalize_exp tvsenv f1 in
       let f2 = k_normalize_exp tvsenv f2 in
