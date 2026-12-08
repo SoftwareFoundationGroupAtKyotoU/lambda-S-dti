@@ -85,6 +85,7 @@ extern crc crc_inj_UNIT;
 extern crc crc_inj_FLOAT;
 extern crc crc_inj_CHAR;
 extern crc crc_inj_STRING;
+extern crc crc_inj_DUMMY;
 extern crc crc_inj_FN;
 extern crc crc_inj_LI;
 extern crc crc_inj_RF;

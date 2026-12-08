@@ -13,6 +13,9 @@ ty tyunit = { .tykind = BASE_UNIT };
 ty tychar = { .tykind = BASE_CHAR };
 ty tyfloat = { .tykind = BASE_FLOAT };
 ty tystring = { .tykind = BASE_STRING };
+#ifndef CAST
+ty tydummy = { .tykind = BASE_DUMMY };
+#endif
 ty tyfn = { .tykind = TYFUN, .tydat = { .tyfun = { .left = &tydyn, .right = &tydyn } } };
 ty tyli = { .tykind = TYLIST, .tydat = { .tylist = &tydyn } };
 ty tyrf = { .tykind = TYREF, .tydat = { .tyref = &tydyn } };
@@ -63,6 +66,12 @@ inline void dti(const ground_ty g, const uint16_t size, ty *tv) {
 			*tv = tystring;
 			return;
 		}
+		#ifndef CAST
+		case G_DUMMY: {
+			*tv = tydummy;
+			return;
+		}
+		#endif
 		case G_FN: {
 			// printf("DTI : arrow was inferred\n");
 			// printf("%p <- X1->X2\n", tv);
@@ -147,6 +156,9 @@ int ty_equal (ty *t1, ty *t2) {
 			case BASE_CHAR:
 			case BASE_FLOAT:
 			case BASE_STRING:
+			#ifndef CAST
+			case BASE_DUMMY:
+			#endif
 				return 1;
 			case TYFUN:
 				return ty_equal(t1->tydat.tyfun.left, t2->tydat.tyfun.left) && ty_equal(t1->tydat.tyfun.right, t2->tydat.tyfun.right);
@@ -266,6 +278,18 @@ ty *unify_meet(ty* u1, ty* u2) {
                 default: cannot_unify(u1, u2);
             }
         }
+        case BASE_DUMMY: {
+            switch (u2->tykind) {
+                case DYN:
+                case BASE_DUMMY:
+                    return u1;
+                case TYVAR:
+                    dti(G_DUMMY, 0, u2);
+                    return u1;
+                case SUBSTITUTED: return unify_meet(u1, ty_find(u2));
+                default: cannot_unify(u1, u2);
+            }
+        }
         case TYFUN: {
             switch (u2->tykind) {
                 case DYN: return u1;
@@ -367,6 +391,7 @@ ty *unify_meet(ty* u1, ty* u2) {
                 case TYTUPLE: dti(G_TP, u2->tydat.tytuple.size, u1); return unify_meet(u1, u2);
                 case TYREF: dti(G_RF, 0, u1); return unify_meet(u1, u2);
                 case TYARRAY: dti(G_AR, 0, u1); return unify_meet(u1, u2);
+                case BASE_DUMMY: dti(G_DUMMY, 0, u1); return u2;
                 case TYVAR:
                     if (u1 != u2) {
                         u1->tykind = SUBSTITUTED;

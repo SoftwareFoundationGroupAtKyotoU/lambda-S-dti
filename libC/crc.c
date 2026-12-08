@@ -24,6 +24,7 @@ crc crc_inj_UNIT = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_UNIT }
 crc crc_inj_FLOAT = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_FLOAT } };
 crc crc_inj_CHAR = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_CHAR } };
 crc crc_inj_STRING = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_STRING } };
+crc crc_inj_DUMMY = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_DUMMY } };
 crc crc_inj_FN = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_FN } };
 crc crc_inj_LI = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_LI } };
 #ifdef MONOTONIC
@@ -303,6 +304,7 @@ static inline crc *new_id(const crc *proj, const ground_ty g, const uint16_t siz
 			case G_FLOAT: return &crc_inj_FLOAT;
 			case G_CHAR: return &crc_inj_CHAR;
 			case G_STRING: return &crc_inj_STRING;
+			case G_DUMMY: return &crc_inj_DUMMY;
 			case G_FN: return &crc_inj_FN;
 			case G_LI: return &crc_inj_LI;
 			case G_TP: {
@@ -437,6 +439,7 @@ crc *normalize_tv(crc *c) {
 		case BASE_FLOAT: return new_id(c, G_FLOAT, 0, c);
 		case BASE_CHAR: return new_id(c, G_CHAR, 0, c);
 		case BASE_STRING: return new_id(c, G_STRING, 0, c);
+		case BASE_DUMMY: return new_id(c, G_DUMMY, 0, c);
 		case TYFUN: {
 			crc inv_c = {
 				.crckind = C_TV, .has_proj = c->has_inj, .has_inj = c->has_proj,
@@ -499,6 +502,7 @@ static inline int occur_check_ty(ty *u, const ty *tv) {
 		case BASE_FLOAT:
 		case BASE_CHAR:
 		case BASE_STRING:
+		case BASE_DUMMY:
 			return 0;
 		case TYFUN:
 			return occur_check_ty(u->tydat.tyfun.left, tv) || occur_check_ty(u->tydat.tyfun.right, tv);
@@ -569,7 +573,7 @@ static inline crc *compose_s_tv(crc *c1, const ground_ty g, const uint16_t size,
 	switch (tv->tykind) {
 		case TYVAR: {
 			if (occur_check_crc(c1, tv)) {
-				dti(g, size, tv);
+				dti(G_DUMMY, 0, tv); // X := ι0
 				return new_bot(c1, g, size, 1, c2->p_proj, c2->rid_proj); // (G?p;)⊥q (when X occurs in s1 or s2)
 			} else {
 				dti(g, size, tv); // DTI(G, X)
@@ -610,6 +614,11 @@ static inline crc *compose_tv_tv(crc *c1, ty *tv, crc *c2) {
 		default: break;
 	}
 	return compose(normalize_tv(c1), normalize_tv(c2));
+}
+
+static inline crc *compose_tv_occur(crc *c1, ty *tv, crc *c2) {
+	dti(G_DUMMY, 0, tv);
+	return new_bot(c1, G_DUMMY, 0, 1, c2->p_proj, c2->rid_proj);
 }
 
 static inline crc *compose_tv_bot(crc *c1, ty *tv, crc *c2) { // X?p should not be passed to this function
@@ -841,23 +850,23 @@ static crc* internal_compose(crc *c1, crc *c2) {
 					switch (c2->crckind) {
 						case C_ID: dti(c2->crcdat.id.g, c2->crcdat.id.size, tv); break;
 						case C_FUN: {
-							if (occur_check_crc(c2, tv)) return new_bot(c1, G_FN, 0, 1, c2->p_proj, c2->rid_proj);
+							if (occur_check_crc(c2, tv)) return compose_tv_occur(c1, tv, c2);
 							dti(G_FN, 0, tv); break;
 						}
 						case C_LIST: {
-							if (occur_check_crc(c2, tv)) return new_bot(c1, G_LI, 0, 1, c2->p_proj, c2->rid_proj);
+							if (occur_check_crc(c2, tv)) return compose_tv_occur(c1, tv, c2);
 							dti(G_LI, 0, tv); break;
 						}
 						case C_TUPLE: {
-							if (occur_check_crc(c2, tv)) return new_bot(c1, G_TP, c2->crcdat.tpl_crc.size, 1, c2->p_proj, c2->rid_proj);
+							if (occur_check_crc(c2, tv)) return compose_tv_occur(c1, tv, c2);
 							dti(G_TP, c2->crcdat.tpl_crc.size, tv); break;
 						}
 						case C_REF: {
-							if (occur_check_crc(c2, tv)) return new_bot(c1, G_RF, 0, 1, c2->p_proj, c2->rid_proj);
+							if (occur_check_crc(c2, tv)) return compose_tv_occur(c1, tv, c2);
 							dti(G_RF, 0, tv); break;
 						}
 						case C_ARRAY: {
-							if (occur_check_crc(c2, tv)) return new_bot(c1, G_AR, 0, 1, c2->p_proj, c2->rid_proj);
+							if (occur_check_crc(c2, tv)) return compose_tv_occur(c1, tv, c2);
 							dti(G_AR, 0, tv); break;
 						}
 						case C_TV: {
@@ -975,6 +984,7 @@ crc *make_s_coercion(ty *u1, ty *u2) {
 				case BASE_FLOAT: return new_id(&temp_proj, G_FLOAT, 0, &temp);
 				case BASE_CHAR: return new_id(&temp_proj, G_CHAR, 0, &temp);
 				case BASE_STRING: return new_id(&temp_proj, G_STRING, 0, &temp);
+				case BASE_DUMMY: return new_id(&temp_proj, G_DUMMY, 0, &temp);
 				case TYFUN: {
 					crc *c1 = make_s_coercion_to_dyn(u2->tydat.tyfun.left);
 					crc *c2 = make_s_coercion_from_dyn(u2->tydat.tyfun.right);
@@ -1074,6 +1084,17 @@ crc *make_s_coercion(ty *u1, ty *u2) {
             switch (u2->tykind) {
                 case DYN: return &crc_inj_STRING;
                 case BASE_STRING: return &crc_id;
+				case SUBSTITUTED: {
+					u2 = ty_find(u2);
+					return make_s_coercion(u1, u2);
+				}
+				default: cannot_unify_crc(u1, u2);
+            }
+        }
+        case BASE_DUMMY: {
+            switch (u2->tykind) {
+                case DYN: return &crc_inj_DUMMY;
+                case BASE_DUMMY: return &crc_id;
 				case SUBSTITUTED: {
 					u2 = ty_find(u2);
 					return make_s_coercion(u1, u2);
@@ -1242,6 +1263,7 @@ crc *make_s_coercion_to_dyn(ty *u1) {
 		case BASE_FLOAT: return &crc_inj_FLOAT;
 		case BASE_CHAR: return &crc_inj_CHAR;
 		case BASE_STRING: return &crc_inj_STRING;
+		case BASE_DUMMY: return &crc_inj_DUMMY;
 		case TYFUN: {
 			crc *c1 = make_s_coercion_from_dyn(u1->tydat.tyfun.left);
 			crc *c2 = make_s_coercion_to_dyn(u1->tydat.tyfun.right);
@@ -1292,6 +1314,7 @@ crc *make_s_coercion_from_dyn(ty *u2) {
 		case BASE_FLOAT: return new_id(&temp_proj, G_FLOAT, 0, &temp);
 		case BASE_CHAR: return new_id(&temp_proj, G_CHAR, 0, &temp);
 		case BASE_STRING: return new_id(&temp_proj, G_STRING, 0, &temp);
+		case BASE_DUMMY: return new_id(&temp_proj, G_DUMMY, 0, &temp);
 		case TYFUN: {
 			crc *c1 = make_s_coercion_to_dyn(u2->tydat.tyfun.left);
 			crc *c2 = make_s_coercion_from_dyn(u2->tydat.tyfun.right);
@@ -1349,6 +1372,7 @@ crc *make_s_coercion_from_ground(ground_ty g, ty *u2) {
 			case G_FLOAT: return &crc_inj_FLOAT;
 			case G_CHAR: return &crc_inj_CHAR;
 			case G_STRING: return &crc_inj_STRING;
+			case G_DUMMY: return &crc_inj_DUMMY;
 			default: exit(1);
 		}
 	} else {

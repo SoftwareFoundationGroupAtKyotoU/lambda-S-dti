@@ -6,6 +6,8 @@
 #include "blame.h"
 #include "tpl.h"
 #include <gc.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 #ifdef CAST
 value cast(value, ty*, ty*, uint32_t, uint8_t);
@@ -79,6 +81,11 @@ static inline ptag ptag_of_ground_ty(ground_ty g) {
 		case G_CHAR: return PTAG_BOOL_UNIT_CHAR;
 		case G_FLOAT:
 		case G_STRING: return PTAG_BOXED;
+		#ifndef CAST
+		case G_DUMMY:
+			fprintf(stderr, "ptag_of_ground_ty: no value inhabits the dummy base type\n");
+			exit(1);
+		#endif
 	}
 }
 
@@ -158,6 +165,11 @@ static inline value tag_value(value v, ground_ty t) {
 			return (value)(0b10000 | PTAG_BOOL_UNIT_CHAR);
 		case G_CHAR:
 			return (value)((v << 5) | 0b11000 | PTAG_BOOL_UNIT_CHAR);
+		#ifndef CAST
+		case G_DUMMY:
+			fprintf(stderr, "tag_value: no value inhabits the dummy base type\n");
+			exit(1);
+		#endif
 	}
 }
 
@@ -181,6 +193,11 @@ static inline value untag_value(value v, ground_ty t) {
 		case G_RF:
 		case G_AR:
 			return (value)(v & ~0b111);
+		#ifndef CAST
+		case G_DUMMY:
+			fprintf(stderr, "untag_value: no value inhabits the dummy base type\n");
+			exit(1);
+		#endif
 	}
 }
 

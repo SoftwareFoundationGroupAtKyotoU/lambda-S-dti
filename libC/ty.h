@@ -20,7 +20,8 @@ typedef struct ty {
 		TYARRAY, //11
 		TYVAR, //12
 		#ifndef CAST
-		SUBSTITUTED, //13
+		BASE_DUMMY, //13, no value inhabits
+		SUBSTITUTED, //14
 		#endif
 	} tykind;
 	union tydat {
@@ -46,6 +47,9 @@ extern ty tyunit;
 extern ty tychar;
 extern ty tyfloat;
 extern ty tystring;
+#ifndef CAST
+extern ty tydummy;
+#endif
 extern ty tyfn;
 extern ty tyli;
 extern ty tyrf;
