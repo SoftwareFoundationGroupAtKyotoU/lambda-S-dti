@@ -13,7 +13,7 @@ let rec tv_renew_ty u env = match u with
     let env = Environment.add (string_of_int i) tv env in
     TyVar tv, env
     end
-  | TyDyn | TyInt | TyBool | TyUnit | TyFloat | TyChar | TyString -> u, env
+  | TyDyn | TyInt | TyBool | TyUnit | TyFloat | TyChar | TyString | TyDummy -> u, env
   | TyFun (u1, u2) -> 
     let u1, env = tv_renew_ty u1 env in
     let u2, env = tv_renew_ty u2 env in

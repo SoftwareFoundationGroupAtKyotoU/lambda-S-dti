@@ -16,6 +16,7 @@ let string_of_tag = function
   | F -> "FLOAT"
   | C -> "CHAR"
   | S -> "STRING"
+  | D -> "DUMMY"
   | Fn -> "FN"
   | Li -> "LI"
   | Tp _ -> "TP"
@@ -31,6 +32,7 @@ let toC_ty = function
   | TyFloat -> Addr "tyfloat"
   | TyChar -> Addr "tychar"
   | TyString -> Addr "tystring"
+  | TyDummy -> Addr "tydummy"
   | TyDyn -> Addr "tydyn"
   | TyFun (TyDyn, TyDyn) -> Addr "tyfn"
   | TyFun (_, _) as u -> Addr (TyManager.find u)
@@ -153,7 +155,7 @@ let rec toC_crc_gen ~fresh_tmp ~heap_tuple_arr x c =
   match c with
     | CId u ->
       let g, size = match u with
-        | TyInt -> "G_INT", 0 | TyBool -> "G_BOOL", 0 | TyUnit -> "G_UNIT", 0 | TyFloat -> "G_FLOAT", 0 | TyChar -> "G_CHAR", 0 | TyString -> "G_STRING", 0 | TyFun _ -> "G_FN", 0
+        | TyInt -> "G_INT", 0 | TyBool -> "G_BOOL", 0 | TyUnit -> "G_UNIT", 0 | TyFloat -> "G_FLOAT", 0 | TyChar -> "G_CHAR", 0 | TyString -> "G_STRING", 0 | TyDummy -> "G_DUMMY", 0 | TyFun _ -> "G_FN", 0
         | TyList _ -> "G_LI", 0 | TyTuple us -> "G_TP", List.length us | TyRef _ -> "G_RF", 0 | TyArray _ -> "G_AR", 0
         | TyDyn | TyVar _ | TyCoercion _ -> raise @@ ToC_bug "Seq CId shouldn't have tydyn, tyvar, tycoercion"
       in
@@ -309,10 +311,10 @@ let rec make_s_coercion_call ~from u rtti : stm list * exp =
   in
   match u with
   | TyDyn -> [], App (Var (if from then "make_s_coercion_from_dyn" else "make_s_coercion_to_dyn"), [rtti])
-  | TyInt | TyBool | TyUnit | TyFloat | TyChar | TyString ->
+  | TyInt | TyBool | TyUnit | TyFloat | TyChar | TyString | TyDummy ->
     let g = match u with
       | TyInt -> "G_INT" | TyBool -> "G_BOOL" | TyUnit -> "G_UNIT" | TyFloat -> "G_FLOAT"
-      | TyChar -> "G_CHAR" | TyString -> "G_STRING"
+      | TyChar -> "G_CHAR" | TyString -> "G_STRING" | TyDummy -> "G_DUMMY"
       | _ -> raise @@ ToC_bug "make_s_coercion_call: unreachable ground type"
     in
     [], (if from then App (Var "make_s_coercion_from_ground", [Var g; rtti])

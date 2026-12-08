@@ -36,6 +36,7 @@ type ty =
   | TyUnit
   | TyChar
   | TyString
+  | TyDummy
   | TyFun of ty * ty
   | TyList of ty
   | TyTuple of ty list
@@ -98,7 +99,7 @@ type polarity = Pos | Neg
 (** Returns the negation of the given polarity. *)
 let neg = function Pos -> Neg | Neg -> Pos
 
-type tag = I | B | U | F | C | S | Fn | Li | Tp of int | Rf | Ar
+type tag = I | B | U | F | C | S | D | Fn | Li | Tp of int | Rf | Ar
 
 type coercion =
   | CInj of tag

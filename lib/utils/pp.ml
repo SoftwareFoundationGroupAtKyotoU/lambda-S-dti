@@ -12,7 +12,7 @@ let with_paren flag ppf_e ppf e =
 
 let rec level_ty = function
   | TyVar (_, { contents = Some u }) -> level_ty u
-  | TyDyn | TyVar _ | TyInt | TyBool | TyUnit | TyFloat | TyChar | TyString -> 100
+  | TyDyn | TyVar _ | TyInt | TyBool | TyUnit | TyFloat | TyChar | TyString | TyDummy -> 100
   | TyList _ | TyRef _ | TyArray _ -> 90
   | TyTuple _ -> 80
   | TyFun _ | TyCoercion _ -> 70
@@ -33,6 +33,7 @@ let pp_ty_main ppf ~pp_tyvar u =
     | TyFloat -> pp_print_string ppf "float"
     | TyChar -> pp_print_string ppf "char"
     | TyString -> pp_print_string ppf "string"
+    | TyDummy -> pp_print_string ppf "iota0"
     | TyFun (u1, u2) as u ->
       fprintf ppf "%a -> %a"
         (with_paren (gte_ty u u1) pp_ty) u1
@@ -193,6 +194,7 @@ let pp_tag ppf = function
   | S -> pp_print_string ppf "string"
   | B -> pp_print_string ppf "bool"
   | U -> pp_print_string ppf "unit"
+  | D -> pp_print_string ppf "iota0"
   | Fn -> pp_print_string ppf "(? -> ?)"
   | Li -> pp_print_string ppf "[?]"
   | Tp n ->

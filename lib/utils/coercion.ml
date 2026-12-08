@@ -94,8 +94,7 @@ let rec make_s_coercion ~monotonic u1 (r, p) u2 = match u1, u2 with
   | TyDyn, TyVar tv -> CTvProj (tv, (r, p))
   | _ -> raise @@ Coercion_bug (Format.asprintf "cannot exist such coercion: %a and %a in %a" Pp.pp_ty u1 Pp.pp_ty u2 Utils.Error.pp_range r)
   
-(* Any fixed base type is allowed for dummy base type *)
-let dummy_base_type = TyUnit
+let dummy_base_type = TyDummy
 
 let occurs_in_coercion tv c = TV.mem tv (Ftv.ftv_coercion c)
 
