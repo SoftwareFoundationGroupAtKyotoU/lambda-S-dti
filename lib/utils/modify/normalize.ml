@@ -85,14 +85,14 @@ let rec make_static_proj_coercion ~monotonic u (r, p) = match normalize_type u w
     let n = List.length us in
     CSeq (CProj (Tp n, (r, p)), CTuple (List.map (fun u -> make_static_proj_coercion ~monotonic u (r, p)) us))
   | TyRef u ->
-    if monotonic then CSeq (CProj (Rf, (r, p)), CMRef (TyDyn, u))
+    if monotonic then CSeq (CProj (Rf, (r, p)), CMRef (TyDyn, u, u))
     else CSeq (CProj (Rf, (r, p)), CRef (make_static_proj_coercion ~monotonic u (r, p), make_static_inj_coercion ~monotonic u (r, neg p)))
   | TyArray u ->
-    if monotonic then CSeq (CProj (Ar, (r, p)), CMArray (TyDyn, u))
+    if monotonic then CSeq (CProj (Ar, (r, p)), CMArray (TyDyn, u, u))
     else CSeq (CProj (Ar, (r, p)), CArray (make_static_proj_coercion ~monotonic u (r, p), make_static_inj_coercion ~monotonic u (r, neg p)))
   | TyVar tv -> CTvProj (tv, (r, p))
   | TyCoercion _ -> raise @@ Normalize_bug "static_proj: TyCoercion is inserted"
-  | TyDyn -> raise @@ Normalize_bug "static_proj: not static"
+  | TyDyn | TyBot -> raise @@ Normalize_bug "static_proj: not static"
 and make_static_inj_coercion ~monotonic u (r, p) = match normalize_type u with
   | TyInt | TyBool | TyUnit | TyFloat | TyChar | TyString | TyDummy as g -> CSeq (CId g, CInj (tag_of_ty g))
   | TyFun (u1, u2) -> CSeq (CFun (make_static_proj_coercion ~monotonic u1 (r, neg p), make_static_inj_coercion ~monotonic u2 (r, p)), CInj Fn)
@@ -101,14 +101,14 @@ and make_static_inj_coercion ~monotonic u (r, p) = match normalize_type u with
     let n = List.length us in
     CSeq (CTuple (List.map (fun u -> make_static_inj_coercion ~monotonic u (r, p)) us), CInj (Tp n))
   | TyRef u ->
-    if monotonic then CSeq (CMRef (u, TyDyn), CInj Rf)
+    if monotonic then CSeq (CMRef (u, u, TyDyn), CInj Rf)
     else CSeq (CRef (make_static_inj_coercion ~monotonic u (r, p), make_static_proj_coercion ~monotonic u (r, neg p)), CInj Rf)
   | TyArray u ->
-    if monotonic then CSeq (CMArray (u, TyDyn), CInj Ar)
+    if monotonic then CSeq (CMArray (u, u, TyDyn), CInj Ar)
     else CSeq (CArray (make_static_inj_coercion ~monotonic u (r, p), make_static_proj_coercion ~monotonic u (r, neg p)), CInj Ar)
   | TyVar tv -> CTvInj (tv, (r, p))
   | TyCoercion _ -> raise @@ Normalize_bug "static_inj: TyCoercion is inserted"
-  | TyDyn -> raise @@ Normalize_bug "static_inj: not static"
+  | TyDyn | TyBot -> raise @@ Normalize_bug "static_inj: not static"
 
 let rec make_static_projinj_coercion ~monotonic (r1, p1) u (r2, p2) = match normalize_type u with
   | TyInt | TyBool | TyUnit | TyFloat | TyChar | TyString | TyDummy as g -> CSeq (CProj (tag_of_ty g, (r1, p1)), CSeq (CId g, CInj (tag_of_ty g)))
@@ -125,7 +125,7 @@ let rec make_static_projinj_coercion ~monotonic (r1, p1) u (r2, p2) = match norm
     CSeq (CProj (Tp n, (r1, p1)), CSeq (CTuple cs, CInj (Tp n)))
   | TyRef u ->
     let c = 
-      if monotonic then CMRef (TyDyn, u)
+      if monotonic then CMRef (TyDyn, u, TyDyn)
       else
         let c1 = make_static_projinj_coercion ~monotonic (r1, p1) u (r2, p2) in
         let c2 = make_static_projinj_coercion ~monotonic (r2, neg p2) u (r1, neg p1) in
@@ -134,7 +134,7 @@ let rec make_static_projinj_coercion ~monotonic (r1, p1) u (r2, p2) = match norm
       CSeq (CProj (Rf, (r1, p1)), CSeq (c, CInj Rf))
   | TyArray u ->
     let c = 
-      if monotonic then CMArray (TyDyn, u)
+      if monotonic then CMArray (TyDyn, u, TyDyn)
       else
         let c1 = make_static_projinj_coercion ~monotonic (r1, p1) u (r2, p2) in
         let c2 = make_static_projinj_coercion ~monotonic (r2, neg p2) u (r1, neg p1) in
@@ -143,7 +143,7 @@ let rec make_static_projinj_coercion ~monotonic (r1, p1) u (r2, p2) = match norm
       CSeq (CProj (Ar, (r1, p1)), CSeq (c, CInj Ar))
   | TyVar tv -> CTvProjInj (tv, (r1, p1), (r2, p2))
   | TyCoercion _ -> raise @@ Normalize_bug "static_projinj: TyCoercion is inserted"
-  | TyDyn -> raise @@ Normalize_bug "static_projinj: not static"
+  | TyDyn | TyBot -> raise @@ Normalize_bug "static_projinj: not static"
 
 let rec normalize_coercion ~monotonic c = match c with
   | CId TyDyn -> c
@@ -190,7 +190,7 @@ let rec normalize_coercion ~monotonic c = match c with
     | CId u, CId _ -> CId (TyRef u)
     | _ -> CRef (c1, c2)
     end
-  | CMRef (u1, u2) -> CMRef (normalize_type u1, normalize_type u2)
+  | CMRef (u1, um, u2) -> CMRef (normalize_type u1, normalize_type um, normalize_type u2)
   | CArray (c1, c2) ->
     let c1 = normalize_coercion ~monotonic c1 in
     let c2 = normalize_coercion ~monotonic c2 in
@@ -198,5 +198,5 @@ let rec normalize_coercion ~monotonic c = match c with
     | CId u, CId _ -> CId (TyArray u)
     | _ -> CArray (c1, c2)
     end
-  | CMArray (u1, u2) -> CMArray (normalize_type u1, normalize_type u2)
+  | CMArray (u1, um, u2) -> CMArray (normalize_type u1, normalize_type um, normalize_type u2)
   | c -> raise @@ Normalize_bug (Format.asprintf "cannot normalize coercion: %a" Pp.pp_coercion c)

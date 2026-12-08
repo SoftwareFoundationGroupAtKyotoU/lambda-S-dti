@@ -47,10 +47,10 @@ Space-efficient coercion による動的型推論（DTI）を特徴とする。
 
 - **ITGL** (Implicitly-Typed Gradual Language): HM 型推論 + 型の一致性制約 (`~`) による Gradual Typing
 - **CC** (Blame Calculus with DTI): Coercion を明示的に持つ中間言語。
-- **Coercion**: `CId`, `CSeq`, `CInj`, `CProj`, `CFun`, `CList`, `CTuple`, `CRef of coercion * coercion`, `CMRef of ty * ty`, `CArray of coercion * coercion`, `CMArray of ty * ty`, `CTvInj`, `CTvProj`, `CTvProjInj`, `CFail`
+- **Coercion**: `CId`, `CSeq`, `CInj`, `CProj`, `CFun`, `CList`, `CTuple`, `CRef of coercion * coercion`, `CMRef of ty * ty * ty`, `CArray of coercion * coercion`, `CMArray of ty * ty * ty`, `CTvInj`, `CTvProj`, `CTvProjInj`, `CFail`
   - 型変数は `CTvInj` / `CTvProj` / `CTvProjInj` として実体化
   - `CRef (c_r, c_w)` : `(u1 ref → u2 ref)` — `c_r : u2→u1`（読み出し逆変換）, `c_w : u1→u2`（書き込み変換）
-  - `CMRef (u1, u2)` : monotonic モード（`config.monotonic = true`）で使用。型変数の一方向インスタンス化のみ許す
+  - `CMRef (u1, um, u2)` : monotonic モード（`config.monotonic = true`）で使用。理論の `Ref(U1, U⊥, U2)`（source, middle, target）。middle は pointed type で `TyBot`（⊥）を含みうる。合成は middle の composeP（`Unify.unify_meet_pointed`）、`Ref(U,U,U)` は `id{Ref U}` に正規化（3つが等しくなりうるのは生成 `make_s_coercion` と合成だけなので、そこで判定）。⊥ を含む middle は値に適用したときに blame。libC は middle の型だけを持つ（⊥ middle は libC 未対応）
   - `CArray`/`CMArray` は `CRef`/`CMRef` と対称な設計（配列版）
 - **Tag**: `I | B | U | Fn | Li | Tp n | Rf | Ar` — ground type 識別子
 - **DTI (Dynamic Type Inference)**: `compose` 関数内で `CTvInj ; CProj(tag)` が出会った時に型変数を具体化する

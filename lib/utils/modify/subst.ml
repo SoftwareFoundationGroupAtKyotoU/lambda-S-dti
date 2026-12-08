@@ -39,9 +39,9 @@ let rec subst_coercion ~monotonic s = function
   | CSeq (c1, c2) -> CSeq (subst_coercion ~monotonic s c1, subst_coercion ~monotonic s c2)
   | CFail _ as c -> c
   | CRef (c1, c2) -> CRef (subst_coercion ~monotonic s c1, subst_coercion ~monotonic s c2)
-  | CMRef (u1, u2) -> CMRef (subst_type s u1, subst_type s u2)
+  | CMRef (u1, um, u2) -> CMRef (subst_type s u1, subst_type s um, subst_type s u2)
   | CArray (c1, c2) -> CArray (subst_coercion ~monotonic s c1, subst_coercion ~monotonic s c2)
-  | CMArray (u1, u2) -> CMArray (subst_type s u1, subst_type s u2)
+  | CMArray (u1, um, u2) -> CMArray (subst_type s u1, subst_type s um, subst_type s u2)
 
 let rec subst_mf s = function
   | MatchILit _ | MatchBLit _ | MatchULit | MatchWild | MatchNil | MatchVar _ as mf -> mf

@@ -86,12 +86,8 @@ let reset () =
 let register_fast_crc x c = match c with
   | CSeq (CId _, CInj (I | B | U | F | C | S | Fn | Li | Rf | Ar as g)) -> Hashtbl.replace fast_inj x g
   | CSeq (CId _, CInj (Tp _)) -> Hashtbl.replace fast_inj x (Tp 0)
-  | CSeq (CMRef (_, TyDyn), CInj Rf) -> Hashtbl.replace fast_inj x Rf
-  | CSeq (CMArray (_, TyDyn), CInj Ar) -> Hashtbl.replace fast_inj x Ar
   | CSeq (CProj ((I | B | U | F | C | S | Fn | Li | Rf | Ar as g), (r, p)), CId _) -> Hashtbl.replace fast_proj x (g, r, p)
   | CSeq (CProj (Tp n, (r, p)), CId _) -> Hashtbl.replace fast_proj_tp x (n, r, p)
-  | CSeq (CProj (Rf, (r, p)), CMRef (_, TyDyn)) -> Hashtbl.replace fast_proj x (Rf, r, p)
-  | CSeq (CProj (Ar, (r, p)), CMArray (_, TyDyn)) -> Hashtbl.replace fast_proj x (Ar, r, p)
   | _ -> ()
 
 let rec exist_tv l1 l2 = match l2 with
@@ -164,6 +160,7 @@ let rec ty_tv tvs u = match u with
       in
       (newu, fun x -> ufun' (SetTy (newtv, x)))
   | TyCoercion _ -> raise @@ Static_manage_bug "yet"
+  | TyBot -> failwith "NotImplemented: ⊥ in libC is yet"
 
 let ta_tv tvs = function
   | Ty u -> let (u, f) = ty_tv tvs u in (Ty u, f)
@@ -179,9 +176,7 @@ let rec static_crc tvs c =
     | CSeq (CId _, CInj Li) -> true
     | CSeq (CId _, CInj (Tp _)) -> false
     | CSeq (CId _, CInj Rf)
-    | CSeq (CMRef (_, TyDyn), CInj Rf)
-    | CSeq (CId _, CInj Ar)
-    | CSeq (CMArray (_, TyDyn), CInj Ar) -> true
+    | CSeq (CId _, CInj Ar) -> true
     | _ -> false
     in
     cached || constant
@@ -197,8 +192,6 @@ let rec static_crc tvs c =
   | CSeq (CId _, CInj (Tp _)) ->
     CrcManager.register c; c, fun x -> x
   | CSeq (CId _, CInj _ ) -> c, fun x -> x
-  | CSeq (CMRef (_, TyDyn), CInj Rf) -> c, fun x -> x
-  | CSeq (CMArray (_, TyDyn), CInj Ar) -> c, fun x -> x
   | CSeq (c', CInj g) ->
     let c', f = static_crc tvs c' in
     let c = CSeq (c', CInj g) in
@@ -255,15 +248,14 @@ let rec static_crc tvs c =
     let c = CRef (c1, c2) in
     if is_defined c1 && is_defined c2 then CrcManager.register c else CrcTmpManager.register c;
     c, fun x -> f1 (f2 x)
-  | CMRef (u1, u2) ->
-    (* do not construct u1 unused in runtime *)
-    let u2, f2 = ty_tv tvs u2 in
-    let c = CMRef (u1, u2) in
+  | CMRef (u1, u, u2) -> (* libC keeps only the middle *)
+    let u, f2 = ty_tv tvs u in
+    let c = CMRef (u1, u, u2) in
     let is_defined_ty = function
       | TyInt | TyBool | TyUnit | TyDyn | TyFun (TyDyn, TyDyn) | TyList TyDyn | TyRef TyDyn | TyArray TyDyn -> true
       | u -> TyManager.mem u
     in
-    if is_defined_ty u2 then CrcManager.register c else CrcTmpManager.register c;
+    if is_defined_ty u then CrcManager.register c else CrcTmpManager.register c;
     c, f2
   | CArray (c1, c2) ->
     let c1, f1 = static_crc tvs c1 in
@@ -271,15 +263,14 @@ let rec static_crc tvs c =
     let c = CArray (c1, c2) in
     if is_defined c1 && is_defined c2 then CrcManager.register c else CrcTmpManager.register c;
     c, fun x -> f1 (f2 x)
-  | CMArray (u1, u2) ->
-    (* do not construct u1 unused in runtime *)
-    let u2, f2 = ty_tv tvs u2 in
-    let c = CMArray (u1, u2) in
+  | CMArray (u1, u, u2) -> (* libC keeps only the middle *)
+    let u, f2 = ty_tv tvs u in
+    let c = CMArray (u1, u, u2) in
     let is_defined_ty = function
       | TyInt | TyBool | TyUnit | TyDyn | TyFun (TyDyn, TyDyn) | TyList TyDyn | TyRef TyDyn | TyArray TyDyn -> true
       | u -> TyManager.mem u
     in
-    if is_defined_ty u2 then CrcManager.register c else CrcTmpManager.register c;
+    if is_defined_ty u then CrcManager.register c else CrcTmpManager.register c;
     c, f2
   | CFail _ -> raise @@ Static_manage_bug "yet"
 

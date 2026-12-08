@@ -616,8 +616,11 @@ module CC = struct
       | _ -> TupleV (List.rev res), psi
       in
       tp_c vs ss psi []
-    | RefV rv, CMRef (_, u) when monotonic -> RefV rv, psi @ [RefV rv, u]
-    | ArrayV rv, CMArray (_, u) when monotonic -> ArrayV rv, psi @ [ArrayV rv, u]
+    | (RefV _ | ArrayV _), (CMRef (_, um, _) | CMArray (_, um, _) | CSeq ((CMRef (_, um, _) | CMArray (_, um, _)), CInj _))
+      when monotonic && not (is_bottom_free um) ->
+      raise @@ Blame (Utils.Error.dummy_range, Pos) (* TODO: blame label (issue #8) *)
+    | RefV rv, CMRef (_, um, _) when monotonic -> RefV rv, psi @ [RefV rv, um]
+    | ArrayV rv, CMArray (_, um, _) when monotonic -> ArrayV rv, psi @ [ArrayV rv, um]
     | v, c when is_d c -> CoerceV (v, c), psi
     | _ -> raise @@ Eval_bug (asprintf "cannot coercion value: %a <%a>" Pp.CC.pp_value v Pp.pp_coercion c)
   and consume ~config = function
@@ -626,8 +629,9 @@ module CC = struct
       print_debug "cons <-- %a, %a@." Pp.CC.pp_value v Pp.pp_ty u;
       begin match v with
       | RefV ({ contents = v, u' } as rv) ->
-        let u'' = try unify_meet u' u with Unify.Unify_error _ -> raise @@ Blame (Utils.Error.dummy_range, Pos) in (* TODO *)
-        if u'' = u' then
+        let u'' = unify_meet_pointed u' u in
+        if not (is_bottom_free u'') then raise @@ Blame (Utils.Error.dummy_range, Pos); (* TODO: blame label *)
+        if is_equal u'' u' then
           consume ~config psi
         else begin
           let s = make_s_coercion ~monotonic:config.monotonic (normalize_type u') (Utils.Error.dummy_range, Pos) (normalize_type u'') in (* TODO *)
@@ -636,8 +640,9 @@ module CC = struct
           consume ~config psi
         end
       | ArrayV ({ contents = vs, u' } as rv) ->
-        let u'' = try unify_meet u' u with Unify.Unify_error _ -> raise @@ Blame (Utils.Error.dummy_range, Pos) in (* TODO *)
-        if u'' = u' then
+        let u'' = unify_meet_pointed u' u in
+        if not (is_bottom_free u'') then raise @@ Blame (Utils.Error.dummy_range, Pos); (* TODO: blame label *)
+        if is_equal u'' u' then
           consume ~config psi
         else begin
           let s = make_s_coercion ~monotonic:config.monotonic (normalize_type u') (Utils.Error.dummy_range, Pos) (normalize_type u'') in (* TODO *)

@@ -1,71 +1,9 @@
-open Pp
 open Ftv
 open Syntax
 open Config
-open Format
 open Type_utils
 
 exception Translation_bug of string
-
-(* These functions (dom, cod, elm, cont, meet) only can be used for normalized types *)
-let dom = function
-  | TyVar (_, { contents = Some _ }) ->
-    raise @@ Translation_bug "dom: instantiated tyvar is given"
-  | TyFun (u1, _) -> u1
-  | TyDyn -> TyDyn
-  | _ as u ->
-    raise @@ Translation_bug (asprintf "failed to match: dom(%a)" pp_ty u)
-
-let cod = function
-  | TyVar (_, { contents = Some _ }) ->
-    raise @@ Translation_bug "cod: instantiated tyvar is given"
-  | TyFun (_, u2) -> u2
-  | TyDyn -> TyDyn
-  | _ as u ->
-    raise @@ Translation_bug (asprintf "failed to match: cod(%a)" pp_ty u)
-
-let elm = function
-  | TyVar (_, { contents = Some _ }) ->
-    raise @@ Translation_bug "elm: instantiated tyvar is given"
-  | TyList u -> u
-  | TyDyn -> TyDyn
-  | _ as u -> raise @@ Translation_bug (asprintf "failed to match: elm(%a)" pp_ty u)
-
-let cont = function
-  | TyVar (_, { contents = Some _ }) ->
-    raise @@ Translation_bug "cont: instantiated tyvar is given"
-  | TyRef u -> u
-  | TyDyn -> TyDyn
-  | _ as u ->
-    raise @@ Translation_bug (asprintf "failed to match: cont(%a)" pp_ty u)
-
-let cont_array = function
-  | TyVar (_, { contents = Some _ }) ->
-    raise @@ Translation_bug "cont: instantiated tyvar is given"
-  | TyArray u -> u
-  | TyDyn -> TyDyn
-  | _ as u ->
-    raise @@ Translation_bug (asprintf "failed to match: cont_array(%a)" pp_ty u)
-
-let rec meet u1 u2 = match u1, u2 with
-  | TyVar (_, { contents = Some _ }), _
-  | _, TyVar (_, { contents = Some _ }) ->
-    raise @@ Translation_bug "meet: instantiated tyvar is given"
-  | TyBool, TyBool -> TyBool
-  | TyInt, TyInt -> TyInt
-  | TyFloat, TyFloat -> TyFloat
-  | TyUnit, TyUnit -> TyUnit
-  | TyChar, TyChar -> TyChar
-  | TyString, TyString -> TyString
-  | TyVar (a1, _ as tv), TyVar (a2, _) when a1 = a2 -> TyVar tv
-  | TyDyn, u | u, TyDyn -> u
-  | TyFun (u11, u12), TyFun (u21, u22) -> TyFun (meet u11 u21, meet u12 u22)
-  | TyList u1, TyList u2 -> TyList (meet u1 u2)
-  | TyTuple us1, TyTuple us2 -> TyTuple (List.map2 (fun u1 u2 -> meet u1 u2) us1 us2)
-  | TyRef u1, TyRef u2 -> TyRef (meet u1 u2)
-  | TyArray u1, TyArray u2 -> TyArray (meet u1 u2)
-  | _ ->
-    raise @@ Translation_bug (asprintf "failed to match: meet(%a, %a)" pp_ty u1 pp_ty u2)
 
 module ITGL = struct
   open Syntax.ITGL

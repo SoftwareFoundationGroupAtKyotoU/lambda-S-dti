@@ -56,6 +56,7 @@ let toC_ty = function
   | TyVar (i, { contents = Some (TyArray _) }) -> Var (Format.asprintf "_tyarray%d" i)
   | TyVar _ -> raise @@ ToC_bug "tyvar should not contain other than constructor type"
   | TyCoercion _ -> raise @@ ToC_error "toC_ty tycoercion"
+  | TyBot -> failwith "NotImplemented: ⊥ in libC is yet"
 
 let toC_ta = function
   | Ty u -> toC_ty u
@@ -118,14 +119,12 @@ let rec check_has_tv = function
   | CTvInj _ | CTvProj _ | CTvProjInj _ -> true
   | CSeq (c1, c2) | CFun (c1, c2) | CRef (c1, c2) | CArray (c1, c2) -> (check_has_tv c1) || (check_has_tv c2)
   | CTuple cs -> List.fold_left (fun b c -> b || check_has_tv c) false cs
-  | CMRef (_, u2) | CMArray (_, u2) -> has_tv_ty u2
+  | CMRef (_, um, _) | CMArray (_, um, _) -> has_tv_ty um
 
 let rec toC_crc_gen ~fresh_tmp ~heap_tuple_arr x c =
   let stm_crc x c = match c with
     | CId _ -> [], Addr "crc_id"
     | CSeq (CId _, CInj (I | B | U | F | C | S | Fn | Li | Rf | Ar as g)) -> [], Addr ("crc_inj_" ^ string_of_tag g)
-    | CSeq (CMRef (_, TyDyn), CInj Rf) -> [], Addr ("crc_inj_RF")
-    | CSeq (CMArray (_, TyDyn), CInj Ar) -> [], Addr ("crc_inj_AR")
     | _ ->
       if CrcManager.mem c then [], Addr (CrcManager.find c)
       else
@@ -157,7 +156,7 @@ let rec toC_crc_gen ~fresh_tmp ~heap_tuple_arr x c =
       let g, size = match u with
         | TyInt -> "G_INT", 0 | TyBool -> "G_BOOL", 0 | TyUnit -> "G_UNIT", 0 | TyFloat -> "G_FLOAT", 0 | TyChar -> "G_CHAR", 0 | TyString -> "G_STRING", 0 | TyDummy -> "G_DUMMY", 0 | TyFun _ -> "G_FN", 0
         | TyList _ -> "G_LI", 0 | TyTuple us -> "G_TP", List.length us | TyRef _ -> "G_RF", 0 | TyArray _ -> "G_AR", 0
-        | TyDyn | TyVar _ | TyCoercion _ -> raise @@ ToC_bug "Seq CId shouldn't have tydyn, tyvar, tycoercion"
+        | TyDyn | TyVar _ | TyCoercion _ | TyBot -> raise @@ ToC_bug "Seq CId shouldn't have tydyn, tyvar, tycoercion, ⊥"
       in
       [],
       Struct (
@@ -227,7 +226,7 @@ let rec toC_crc_gen ~fresh_tmp ~heap_tuple_arr x c =
           "crcdat", Struct ["ref_crc", Struct ["c1", ptr_crc1; "c2", ptr_crc2]]
         ]
       )
-    | CMRef (_, u) ->
+    | CMRef (_, u, _) -> (* libC keeps only the middle *)
       [],
       Struct (
         ("crckind", Var "C_REF") :: info_proj_inj @ [
@@ -245,7 +244,7 @@ let rec toC_crc_gen ~fresh_tmp ~heap_tuple_arr x c =
           "crcdat", Struct ["array_crc", Struct ["c1", ptr_crc1; "c2", ptr_crc2]]
         ]
       )
-    | CMArray (_, u) ->
+    | CMArray (_, u, _) ->
       [],
       Struct (
         ("crckind", Var "C_ARRAY") :: info_proj_inj @ [
@@ -286,8 +285,6 @@ let toC_crc_dyn c : stm list * exp =
   match c with
   | CId _ -> [], Addr "crc_id"
   | CSeq (CId _, CInj (I | B | U | F | C | S | Fn | Li | Rf | Ar as g)) -> [], Addr ("crc_inj_" ^ string_of_tag g)
-  | CSeq (CMRef (_, TyDyn), CInj Rf) -> [], Addr "crc_inj_RF"
-  | CSeq (CMArray (_, TyDyn), CInj Ar) -> [], Addr "crc_inj_AR"
   | _ when CrcManager.mem c -> [], Addr (CrcManager.find c)
   | _ ->
     let x = KNormal.genvar "_crc" in
@@ -575,8 +572,6 @@ and toC_assign ~config x f =
   | Cls.Coercion c -> begin match c with
     | CId _ -> assign_x (Cast (VALUE, Addr "crc_id"))
     | CSeq (CId _, CInj (I | B | U | F | C | S | Fn | Li | Rf | Ar as g)) -> assign_x (Cast (VALUE, Addr ("crc_inj_" ^ string_of_tag g)))
-    | CSeq (CMRef (_, TyDyn), CInj Rf) -> assign_x (Cast (VALUE, Addr ("crc_inj_RF")))
-    | CSeq (CMArray (_, TyDyn), CInj Ar) -> assign_x (Cast (VALUE, Addr ("crc_inj_AR")))
     | _ ->
       if CrcManager.mem c then assign_x (Cast (VALUE, Addr (CrcManager.find c)))
       else

@@ -12,14 +12,14 @@ let is_d = function
   | CSeq (CList _, CInj _)
   | CSeq (CTuple _, CInj _)
   | CSeq (CRef _, CInj _)
-  | CSeq (CMRef _, CInj _)
   | CSeq (CArray _, CInj _)
-  | CSeq (CMArray _, CInj _)
   | CFun _
   | CList _
   | CTuple _
   | CRef _
   | CArray _ -> true
+  | CSeq (CMRef (_, um, _), CInj _)
+  | CSeq (CMArray (_, um, _), CInj _) when is_bottom_free um -> true
   | _ -> false
 
 (* Cast insertion translation *)
@@ -51,8 +51,13 @@ let rec make_s_coercion ~monotonic u1 (r, p) u2 = match u1, u2 with
     else CTuple ss
   | TyRef u1, TyRef u2 ->
     if monotonic then
-      if u1 = u2 then CId (TyRef u1)
-      else CMRef (u1, u2)
+      if is_equal u1 u2 then CId (TyRef u1)
+      else
+        (* U1 & U2 is defined since U1 ~ U2 *)
+        let um = try meet_pointed u1 u2 with Meet_undefined ->
+          raise @@ Coercion_bug (asprintf "meet of inconsistent types: %a & %a" Pp.pp_ty u1 Pp.pp_ty u2)
+        in
+        CMRef (u1, um, u2)
     else
       let c_r = make_s_coercion ~monotonic u1 (r, p) u2 in
       let c_w = make_s_coercion ~monotonic u2 (r, neg p) u1 in
@@ -62,8 +67,12 @@ let rec make_s_coercion ~monotonic u1 (r, p) u2 = match u1, u2 with
       end
   | TyArray u1, TyArray u2 ->
     if monotonic then
-      if u1 = u2 then CId (TyArray u1)
-      else CMArray (u1, u2)
+      if is_equal u1 u2 then CId (TyArray u1)
+      else
+        let um = try meet_pointed u1 u2 with Meet_undefined ->
+          raise @@ Coercion_bug (asprintf "meet of inconsistent types: %a & %a" Pp.pp_ty u1 Pp.pp_ty u2)
+        in
+        CMArray (u1, um, u2)
     else
       let c_r = make_s_coercion ~monotonic u1 (r, p) u2 in
       let c_w = make_s_coercion ~monotonic u2 (r, neg p) u1 in
@@ -152,7 +161,7 @@ let rec compose ~(config:Config.t) c1 c2 = (* TODO : blame *)
     uref := Some (TyRef x1);
     begin match x1 with
       | TyVar tv1 ->
-        if config.monotonic then compose (CMRef (x1, TyDyn)) c2
+        if config.monotonic then compose (CMRef (x1, x1, TyDyn)) c2
         else compose (CRef (CTvInj (tv1, (r, p)), CTvProj (tv1, (r, neg p)))) c2
       | _ -> raise @@ Coercion_bug "compose: unexpected type of coercion"
     end
@@ -162,7 +171,7 @@ let rec compose ~(config:Config.t) c1 c2 = (* TODO : blame *)
     uref := Some (TyArray x1);
     begin match x1 with
       | TyVar tv1 ->
-        if config.monotonic then compose (CMArray (x1, TyDyn)) c2
+        if config.monotonic then compose (CMArray (x1, x1, TyDyn)) c2
         else compose (CArray (CTvInj (tv1, (r, p)), CTvProj (tv1, (r, neg p)))) c2
       | _ -> raise @@ Coercion_bug "compose: unexpected type of coercion"
     end
@@ -247,7 +256,7 @@ let rec compose ~(config:Config.t) c1 c2 = (* TODO : blame *)
     uref := Some (TyRef x1);
     begin match x1 with
       | TyVar tv1 ->
-        if config.monotonic then compose c1 (CMRef (TyDyn, x1))
+        if config.monotonic then compose c1 (CMRef (TyDyn, x1, x1))
         else compose c1 (CRef (CTvProj (tv1, (r, p)), CTvInj (tv1, (r, neg p))))
       | _ -> raise @@ Coercion_bug "compose: unexpected type of coercion"
     end
@@ -257,7 +266,7 @@ let rec compose ~(config:Config.t) c1 c2 = (* TODO : blame *)
     uref := Some (TyArray x1);
     begin match x1 with
       | TyVar tv1 ->
-        if config.monotonic then compose c1 (CMArray (TyDyn, x1))
+        if config.monotonic then compose c1 (CMArray (TyDyn, x1, x1))
         else compose c1 (CArray (CTvProj (tv1, (r, p)), CTvInj (tv1, (r, neg p))))
       | _ -> raise @@ Coercion_bug "compose: unexpected type of coercion"
     end
@@ -316,12 +325,10 @@ let rec compose ~(config:Config.t) c1 c2 = (* TODO : blame *)
     | CId u, CId _ -> CId (TyRef u)
     | _ -> CRef (c_r, c_w)
     end
-  | CMRef (u11, u12), CMRef (u21, u22) ->
-    begin try
-      let u1 = unify_meet u11 u21 in
-      let u2 = unify_meet u12 u22 in
-      CMRef (u1, u2)
-    with Unify_error _ -> CFail (Rf, (Utils.Error.dummy_range, Pos), Rf) end (* TODO *)
+  | CMRef (u1, um1, _), CMRef (_, um2, u3) ->
+    let um = unify_meet_pointed um1 um2 in
+    (* Ref(U, U, U) is id{Ref U} *)
+    if is_equal u1 um && is_equal um u3 then CId (TyRef u1) else CMRef (u1, um, u3)
   | CArray (c_r1, c_w1), CArray (c_r2, c_w2) ->
     let c_r = compose c_r1 c_r2 in
     let c_w = compose c_w2 c_w1 in
@@ -329,10 +336,7 @@ let rec compose ~(config:Config.t) c1 c2 = (* TODO : blame *)
     | CId u, CId _ -> CId (TyArray u)
     | _ -> CArray (c_r, c_w)
     end
-  | CMArray (u11, u12), CMArray (u21, u22) ->
-    begin try
-      let u1 = unify_meet u11 u21 in
-      let u2 = unify_meet u12 u22 in
-      CMArray (u1, u2)
-    with Unify_error _ -> CFail (Ar, (Utils.Error.dummy_range, Pos), Ar) end (* TODO *)
+  | CMArray (u1, um1, _), CMArray (_, um2, u3) ->
+    let um = unify_meet_pointed um1 um2 in
+    if is_equal u1 um && is_equal um u3 then CId (TyArray u1) else CMArray (u1, um, u3)
   | _ -> raise @@ Coercion_bug "cannot compose coercions"

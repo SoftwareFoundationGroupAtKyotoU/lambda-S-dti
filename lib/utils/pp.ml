@@ -12,7 +12,7 @@ let with_paren flag ppf_e ppf e =
 
 let rec level_ty = function
   | TyVar (_, { contents = Some u }) -> level_ty u
-  | TyDyn | TyVar _ | TyInt | TyBool | TyUnit | TyFloat | TyChar | TyString | TyDummy -> 100
+  | TyDyn | TyVar _ | TyInt | TyBool | TyUnit | TyFloat | TyChar | TyString | TyDummy | TyBot -> 100
   | TyList _ | TyRef _ | TyArray _ -> 90
   | TyTuple _ -> 80
   | TyFun _ | TyCoercion _ -> 70
@@ -34,6 +34,7 @@ let pp_ty_main ppf ~pp_tyvar u =
     | TyChar -> pp_print_string ppf "char"
     | TyString -> pp_print_string ppf "string"
     | TyDummy -> pp_print_string ppf "iota0"
+    | TyBot -> pp_print_string ppf "⊥"
     | TyFun (u1, u2) as u ->
       fprintf ppf "%a -> %a"
         (with_paren (gte_ty u u1) pp_ty) u1
@@ -260,16 +261,20 @@ let pp_coercion_main ppf ~pp_ty c =
       fprintf ppf "ref(%a,%a)"
         pp_coercion c1
         pp_coercion c2
-    | CMRef (_, u) ->
-      fprintf ppf "mref(%a)"
-        pp_ty u
+    | CMRef (u1, um, u2) ->
+      fprintf ppf "mref(%a,%a,%a)"
+        pp_ty u1
+        pp_ty um
+        pp_ty u2
     | CArray (c1, c2) ->
       fprintf ppf "array(%a,%a)"
         pp_coercion c1
         pp_coercion c2
-    | CMArray (_, u) ->
-      fprintf ppf "marray(%a)"
-        pp_ty u
+    | CMArray (u1, um, u2) ->
+      fprintf ppf "marray(%a,%a,%a)"
+        pp_ty u1
+        pp_ty um
+        pp_ty u2
     | CId u ->
       fprintf ppf "id{%a}" 
         pp_ty u

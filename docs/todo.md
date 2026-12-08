@@ -90,7 +90,7 @@ monotonic reference/array の失敗は、実際の blame range/polarity では�
 - **インタプリタ**:
   - deref/subst/get/put（`GetExp`/`PutExp`/`DerefExp`/`SubstExp`）の monotonic 経路が `make_s_coercion` を呼ぶとき。
   - `consume`（psi の処理）が meet に失敗したとき。
-- **`compose`**（`lib/utils/coercion.ml`）: `CMRef`/`CMArray` の meet に失敗したときに作る `CFail`。冒頭に `(* TODO: blame *)` がある。
+- **`coerce`**（`lib/interpreter/eval.ml`）: middle に ⊥ を含む `CMRef`/`CMArray`（`Ref(U1, U⊥, U2)`）を値に適用したとき。
 - **C ランタイム**:
   - `make_s_coercion`（`libC/crc.c`）にも同じ制約がコメントで書かれている。
   - `cannot_unify`（`libC/ty.c`）と `cannot_unify_crc`（`libC/crc.c`）は `blame(0, 0)` 固定。

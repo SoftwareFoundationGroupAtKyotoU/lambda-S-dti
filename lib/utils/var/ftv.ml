@@ -35,9 +35,9 @@ let rec ftv_coercion = function
   | CList c -> ftv_coercion c
   | CTuple cs -> TV.big_union (List.map ftv_coercion cs)
   | CRef (c1, c2) -> TV.union (ftv_coercion c1) (ftv_coercion c2)
-  | CMRef (u1, u2) -> TV.union (ftv_ty u1) (ftv_ty u2)
+  | CMRef (u1, um, u2) -> TV.big_union [ftv_ty u1; ftv_ty um; ftv_ty u2]
   | CArray (c1, c2) -> TV.union (ftv_coercion c1) (ftv_coercion c2)
-  | CMArray (u1, u2) -> TV.union (ftv_ty u1) (ftv_ty u2)
+  | CMArray (u1, um, u2) -> TV.big_union [ftv_ty u1; ftv_ty um; ftv_ty u2]
   | CId u -> ftv_ty u
   | CSeq (c1, c2) -> TV.union (ftv_coercion c1) (ftv_coercion c2)
   | CFail _ -> TV.empty
@@ -136,7 +136,7 @@ let rec ftv_coercion_rt = function
   | CFun (c1, c2) | CRef (c1, c2) | CArray (c1, c2) | CSeq (c1, c2) -> TV.union (ftv_coercion_rt c1) (ftv_coercion_rt c2)
   | CList c -> ftv_coercion_rt c
   | CTuple cs -> TV.big_union (List.map ftv_coercion_rt cs)
-  | CMRef (_, u2) | CMArray (_, u2) -> ftv_ty u2
+  | CMRef (_, um, _) | CMArray (_, um, _) -> ftv_ty um
   | CTvInj (tv, _) | CTvProj (tv, _) | CTvProjInj (tv, _, _) -> TV.singleton tv
 
 module KNorm = struct

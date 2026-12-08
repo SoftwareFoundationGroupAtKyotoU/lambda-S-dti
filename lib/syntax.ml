@@ -36,13 +36,14 @@ type ty =
   | TyUnit
   | TyChar
   | TyString
-  | TyDummy
   | TyFun of ty * ty
   | TyList of ty
   | TyTuple of ty list
   | TyRef of ty
   | TyArray of ty
   | TyCoercion of ty * ty
+  | TyDummy (* iota0: dummy base type for occurs check *)
+  | TyBot (* ⊥ of pointed types: appears only in the middle of CMRef/CMArray *)
 and tyvar = int * ty option ref
 (* int value is used to identify type variables.
  * ty option ref value is used to implement instantiation.
@@ -111,9 +112,9 @@ type coercion =
   | CList of coercion
   | CTuple of coercion list
   | CRef of coercion * coercion
-  | CMRef of ty * ty
+  | CMRef of ty * ty * ty (* Ref(U1, U⊥, U2): source, pointed middle, target *)
   | CArray of coercion * coercion
-  | CMArray of ty * ty
+  | CMArray of ty * ty * ty (* Array(U1, U⊥, U2) *)
   | CId of ty
   | CSeq of coercion * coercion
   | CFail of tag * (range * polarity) * tag

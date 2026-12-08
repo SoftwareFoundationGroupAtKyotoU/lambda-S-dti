@@ -113,15 +113,15 @@ let rec unify = function
   | _ as c ->
     raise @@ Unify_error (asprintf "cannot solve a constraint: %a" pp_constr c)
 
+let destruct f u = try f u with Destruct_undefined msg -> raise @@ Unify_error msg
+
 let rec unify_dom = function
   | TyVar (_, { contents = Some u }) -> unify_dom u
   | TyVar (_, ({ contents = None } as tv)) ->
     let u1, u2 = fresh_tyvar (), fresh_tyvar () in
     tv := Some (TyFun (u1, u2));
     u1
-  | TyFun (u1, _) -> u1
-  | TyDyn -> TyDyn
-  | _ as u -> raise @@ Unify_error (asprintf "failed to match: dom(%a)" pp_ty u)
+  | u -> destruct dom u
 
 let rec unify_cod = function
   | TyVar (_, { contents = Some u }) -> unify_cod u
@@ -129,9 +129,7 @@ let rec unify_cod = function
     let u1, u2 = fresh_tyvar (), fresh_tyvar () in
     tv := Some (TyFun (u1, u2));
     u2
-  | TyFun (_, u2) -> u2
-  | TyDyn -> TyDyn
-  | _ as u -> raise @@ Unify_error (asprintf "failed to match: cod(%a)" pp_ty u)
+  | u -> destruct cod u
 
 let rec unify_lelm = function
   | TyVar (_, { contents = Some u }) -> unify_lelm u
@@ -139,9 +137,7 @@ let rec unify_lelm = function
     let u = fresh_tyvar () in
     tv := Some (TyList u);
     u
-  | TyList u -> u
-  | TyDyn -> TyDyn
-  | _ as u -> raise @@ Unify_error (asprintf "failed to match: elm(%a)" pp_ty u)
+  | u -> destruct elm u
 
 let rec unify_telm n = function
   | TyVar (_, { contents = Some u }) -> unify_telm n u
@@ -149,9 +145,7 @@ let rec unify_telm n = function
     let us = List.init n (fun _ -> fresh_tyvar ()) in
     tv := Some (TyTuple us);
     us
-  | TyTuple us when List.length us = n -> us
-  | TyDyn -> List.init n (fun _ -> TyDyn)
-  | _ as u -> raise @@ Unify_error (asprintf "failed to match: elm(%a)" pp_ty u)
+  | u -> destruct (telm n) u
 
 let rec unify_cont = function
   | TyVar (_, { contents = Some u }) -> unify_cont u
@@ -159,9 +153,7 @@ let rec unify_cont = function
     let u = fresh_tyvar () in
     tv := Some (TyRef u);
     u
-  | TyRef u -> u
-  | TyDyn -> TyDyn
-  | _ as u -> raise @@ Unify_error (asprintf "failed to match: cont(%a)" pp_ty u)
+  | u -> destruct cont u
 
 let rec unify_cont_array = function
   | TyVar (_, { contents = Some u }) -> unify_cont_array u
@@ -169,14 +161,25 @@ let rec unify_cont_array = function
     let u = fresh_tyvar () in
     tv := Some (TyArray u);
     u
-  | TyArray u -> u
-  | TyDyn -> TyDyn
-  | _ as u -> raise @@ Unify_error (asprintf "failed to match: cont_array(%a)" pp_ty u)
+  | u -> destruct cont_array u
 
-let rec unify_meet u1 u2 = match u1, u2 with
+(* === pointed types === *)
+
+(* ST(U⊥): replace every ? and ⊥ by a distinct fresh type variable *)
+let rec staticize = function
+  | TyVar (_, { contents = Some u }) -> staticize u
+  | TyDyn | TyBot -> fresh_tyvar ()
+  | TyFun (u1, u2) -> TyFun (staticize u1, staticize u2)
+  | TyList u -> TyList (staticize u)
+  | TyTuple us -> TyTuple (List.map staticize us)
+  | TyRef u -> TyRef (staticize u)
+  | TyArray u -> TyArray (staticize u)
+  | u -> u
+
+let rec unify_meet_pointed u1 u2 = match u1, u2 with
   | TyVar (_, { contents = Some u1 }), u2
   | u1, TyVar (_, { contents = Some u2 }) ->
-    unify_meet u1 u2
+    unify_meet_pointed u1 u2
   | TyInt, TyInt -> TyInt
   | TyBool, TyBool -> TyBool
   | TyUnit, TyUnit -> TyUnit
@@ -184,18 +187,32 @@ let rec unify_meet u1 u2 = match u1, u2 with
   | TyChar, TyChar -> TyChar
   | TyString, TyString -> TyString
   | TyDummy, TyDummy -> TyDummy
+  | TyBot, _ | _, TyBot -> TyBot
   | TyDyn, u | u, TyDyn -> u
-  | TyVar tv, u | u, TyVar tv ->
-    unify @@ CConsistent (u, TyVar tv);
-    TyVar tv
+  | TyVar (a1, _), TyVar (a2, _) when a1 = a2 -> u1
+  | TyVar (_, tref as tv), u | u, TyVar (_, tref as tv) ->
+    if TV.mem tv (ftv_ty u) then begin
+      tref := Some TyDummy;
+      TyBot
+    end else begin
+      let u' = staticize u in
+      tref := Some u';
+      unify_meet_pointed u' u
+    end
   | TyFun (u11, u12), TyFun (u21, u22) ->
-    let u1 = unify_meet u11 u21 in
-    let u2 = unify_meet u12 u22 in
+    let u1 = unify_meet_pointed u11 u21 in
+    let u2 = unify_meet_pointed u12 u22 in
     TyFun (u1, u2)
   | TyList u1, TyList u2 ->
-    TyList (unify_meet u1 u2)
+    TyList (unify_meet_pointed u1 u2)
   | TyTuple us1, TyTuple us2 when List.length us1 = List.length us2 ->
-    TyTuple (List.map2 (fun u1 u2 -> unify_meet u1 u2) us1 us2)
-  | TyRef u1, TyRef u2 -> TyRef (unify_meet u1 u2)
-  | TyArray u1, TyArray u2 -> TyArray (unify_meet u1 u2)
-  | u1, u2 -> raise @@ Unify_error (asprintf "failed to generate constraints: meet(%a, %a)" pp_ty u1 pp_ty u2)
+    TyTuple (List.map2 unify_meet_pointed us1 us2)
+  | TyRef u1, TyRef u2 -> TyRef (unify_meet_pointed u1 u2)
+  | TyArray u1, TyArray u2 -> TyArray (unify_meet_pointed u1 u2)
+  | _ -> TyBot (* different head constructors *)
+
+(* unify_meet_pointed whose result must contain no ⊥ *)
+let unify_meet u1 u2 =
+  let u = unify_meet_pointed u1 u2 in
+  if is_bottom_free u then u
+  else raise @@ Unify_error (asprintf "meet contains bottom: %a & %a" pp_ty u1 pp_ty u2)

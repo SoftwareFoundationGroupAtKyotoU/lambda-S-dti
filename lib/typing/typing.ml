@@ -253,12 +253,12 @@ module ITGL = struct
     | MatchExp (_, e, ms) ->
       let u_match = type_of_exp env e in
       let us, _ = List.split @@ List.map (fun (mf, _) -> type_of_mf mf []) ms in
-      let u_match = List.fold_left (fun u1 u2 -> unify_meet u1 u2) u_match us in
+      let u_match = List.fold_left unify_meet u_match us in
       let us = List.map (fun (mf, e) ->
         let env' = env_of_mf env u_match mf in
         type_of_exp env' e
       ) ms in
-      List.fold_left (fun u1 u2 -> unify_meet u1 u2) TyDyn us (* dummy for meet *)
+      List.fold_left unify_meet TyDyn us (* dummy for meet *)
     | LetExp (r, x, e1, e2) ->
       let u1 = type_of_exp env e1 in
       if is_pure_value env e1 then
@@ -339,11 +339,11 @@ let type_of_coercion c =
     | CRef (c1, _) ->
       let u1, u2 = coerce_pair c1 in
       TyRef u1, TyRef u2
-    | CMRef (u1, u2) -> TyRef u1, TyRef u2
+    | CMRef (u1, _, u2) -> TyRef u1, TyRef u2
     | CArray (c1, _) ->
       let u1, u2 = coerce_pair c1 in
       TyArray u1, TyArray u2
-    | CMArray (u1, u2) -> TyArray u1, TyArray u2
+    | CMArray (u1, _, u2) -> TyArray u1, TyArray u2
     | CId u -> u, u
     | CSeq (c1, c2) ->
       let u11, u12 = coerce_pair c1 in

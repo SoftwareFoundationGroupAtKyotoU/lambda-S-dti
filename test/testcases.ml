@@ -424,7 +424,7 @@ module Monotonic = struct
   let refs ~config = ext ~config [
     [
       "let f : ? = fun (x:?) -> x", "?", "<fun>: (? -> ?) => ?", "<fun><<id{? -> ?};(? -> ?)!>>", "<fun><<id{? -> ?};(? -> ?)!>>";
-      "let r : ? = ref (f, (():?))", "?", "{ contents = (<fun>: (? -> ?) => ?, (): unit => ?), ? * ? }: (? * ?) ref => ? ref => ?", "{ contents = (<fun><<id{? -> ?};(? -> ?)!>>, ()<<id{unit};unit!>>), ? * ? }<<mref(?);:?:!>>", "{ contents = (<fun><<id{? -> ?};(? -> ?)!>>, ()<<id{unit};unit!>>), ? * ? }<<ref(id{? * ?};(? * ?)!,(? * ?)?p;id{? * ?});:?:!>>";
+      "let r : ? = ref (f, (():?))", "?", "{ contents = (<fun>: (? -> ?) => ?, (): unit => ?), ? * ? }: (? * ?) ref => ? ref => ?", "{ contents = (<fun><<id{? -> ?};(? -> ?)!>>, ()<<id{unit};unit!>>), ? * ? }<<mref(? * ?,? * ?,?);:?:!>>", "{ contents = (<fun><<id{? -> ?};(? -> ?)!>>, ()<<id{unit};unit!>>), ? * ? }<<ref(id{? * ?};(? * ?)!,(? * ?)?p;id{? * ?});:?:!>>";
       "r := (f, r)", "unit", "()", "()", "()";
       "let g (x : ((? -> int) * ((int -> ?) * ?) ref) ref) = match !x with (y, z) -> (y:?) 42", "((? -> int) * ((int -> ?) * ?) ref) ref -> ?", "<fun>", "<fun>", "<fun>";
       "g r", "?", "42: int => ?", "42<<id{int};int!>>", "42<<id{int};int!>>";
@@ -434,6 +434,10 @@ module Monotonic = struct
     ["let f = fun x -> let a = ((x : ?) : ? ref) in let b = ((x : ?) : int ref) in b in !(f (ref 1))", "int", "1", "1", "1"];
     ["let f = fun (x : 'a) -> let r = ((ref x : ?) : ('a -> int) ref) in 0 in f 1", "int", "0", "blame+", "0"];
     ["let r = ref (1, 2) in let x = ((r : ?) : (int * int * int) ref) in 0", "int", "0", "blame+", "0"];
+    ["let r = ref 1 in let x = (((r : ?) : bool ref) : ?) in 0", "int", "0", "blame+", "0"];
+    ["let r = ref 1 in ((r : ?) : int ref)", "int ref", "{ contents = 1, int }: int ref => ? ref => int ref", "{ contents = 1, int }", "{ contents = 1, int }"];
+    ["let f = fun (u:unit) -> ref (1 : ?) in let g = ((f : ?) : unit -> int ref) in let h = ((g : ?) : unit -> bool ref) in 0", "int", "0", "0", "0"];
+    ["let f = fun (u:unit) -> ref (1 : ?) in let g = ((f : ?) : unit -> int ref) in let h = ((g : ?) : unit -> bool ref) in let r = h () in 0", "int", "0", "blame+", "0"];
   ]
 end
 
