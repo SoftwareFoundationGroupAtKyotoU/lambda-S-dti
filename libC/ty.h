@@ -66,7 +66,11 @@ ty *(newty)();
 void dti(const ground_ty g, const uint16_t arity, ty *tv);
 
 #ifndef CAST
-ty *(ty_find)(ty*);
+ty *ty_find_root(ty*);
+
+static inline ty *ty_find(ty *u) { return u->tykind == SUBSTITUTED ? ty_find_root(u) : u; }
+
+void substituted_given(const char*) __attribute__((noreturn));
 #endif //CAST
 
 #if defined(CAST) || defined(MONOTONIC)

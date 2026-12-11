@@ -117,7 +117,7 @@ inline void dti(const ground_ty g, const uint16_t size, ty *tv) {
 }
 
 #ifndef CAST
-inline ty *ty_find(ty *t) {
+ty *ty_find_root(ty *t) {
     ty *root = t;
     #ifdef PROFILE
     int chain = 0;
@@ -143,13 +143,18 @@ inline ty *ty_find(ty *t) {
 
     return root;
 }
+
+void substituted_given(const char *f) {
+    printf("bug: SUBSTITUTED is given to %s\n", f);
+    exit(1);
+}
 #endif //CAST
 
 #if defined(CAST) || defined(MONOTONIC)
 int ty_equal (ty *t1, ty *t2) {
 	#ifndef CAST
-	if (t1->tykind == SUBSTITUTED) t1 = ty_find(t1);
-	if (t2->tykind == SUBSTITUTED) t2 = ty_find(t2);
+	t1 = ty_find(t1);
+	t2 = ty_find(t2);
 	#endif
 	if (t1 == t2) return 1;
 	enum tykind tk1 = t1->tykind;
@@ -209,6 +214,7 @@ ty *get_dyn_tuple_ty(uint16_t size) {
 #ifdef MONOTONIC
 // whether the type variable tv occurs in u
 static int ty_occurs(ty *u, const ty *tv) {
+    u = ty_find(u);
     switch (u->tykind) {
         case TYFUN: return ty_occurs(u->tydat.tyfun.left, tv) || ty_occurs(u->tydat.tyfun.right, tv);
         case TYLIST: return ty_occurs(u->tydat.tylist, tv);
@@ -220,12 +226,13 @@ static int ty_occurs(ty *u, const ty *tv) {
         case TYREF: return ty_occurs(u->tydat.tyref, tv);
         case TYARRAY: return ty_occurs(u->tydat.tyarray, tv);
         case TYVAR: return u == tv;
-        case SUBSTITUTED: return ty_occurs(ty_find(u), tv);
         default: return 0;
     }
 }
 
 ty *unify_meet_pointed(ty* u1, ty* u2) {
+    u1 = ty_find(u1);
+    u2 = ty_find(u2);
     if (u1 == u2) return u1;
     switch (u1->tykind) {
         case DYN: return u2;
@@ -237,7 +244,6 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                 case TYVAR:
                     dti(G_INT, 0, u2);
                     return u1;
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
                 default: return &tybot;
             }
         }
@@ -249,7 +255,6 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                 case TYVAR:
                     dti(G_BOOL, 0, u2);
                     return u1;
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
                 default: return &tybot;
             }
         }
@@ -261,7 +266,6 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                 case TYVAR:
                     dti(G_UNIT, 0, u2);
                     return u1;
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
                 default: return &tybot;
             }
         }
@@ -273,7 +277,6 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                 case TYVAR:
                     dti(G_CHAR, 0, u2);
                     return u1;
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
                 default: return &tybot;
             }
         }
@@ -285,7 +288,6 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                 case TYVAR:
                     dti(G_FLOAT, 0, u2);
                     return u1;
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
                 default: return &tybot;
             }
         }
@@ -297,7 +299,6 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                 case TYVAR:
                     dti(G_STRING, 0, u2);
                     return u1;
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
                 default: return &tybot;
             }
         }
@@ -309,7 +310,6 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                 case TYVAR:
                     dti(G_DUMMY, 0, u2);
                     return u1;
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
                 default: return &tybot;
             }
         }
@@ -331,7 +331,6 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                     if (ty_occurs(u1, u2)) { dti(G_DUMMY, 0, u2); return &tybot; } // occurs check
                     dti(G_FN, 0, u2);
                     return unify_meet_pointed(u1, u2);
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
                 default: return &tybot;
             }
         }
@@ -351,8 +350,7 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                     if (ty_occurs(u1, u2)) { dti(G_DUMMY, 0, u2); return &tybot; } // occurs check
                     dti(G_LI, 0, u2);
                     return unify_meet_pointed(u1, u2);
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
-                default: return &tybot; // different head constructors
+                default: return &tybot;
             }
         }
         case TYTUPLE: {
@@ -380,7 +378,6 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                     if (ty_occurs(u1, u2)) { dti(G_DUMMY, 0, u2); return &tybot; } // occurs check
                     dti(G_TP, size, u2);
                     return unify_meet_pointed(u1, u2);
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
                 default: return &tybot;
             }
         }
@@ -400,7 +397,6 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                     if (ty_occurs(u1, u2)) { dti(G_DUMMY, 0, u2); return &tybot; } // occurs check
                     dti(G_RF, 0, u2);
                     return unify_meet_pointed(u1, u2);
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
                 default: return &tybot;
             }
         }
@@ -420,7 +416,6 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                     if (ty_occurs(u1, u2)) { dti(G_DUMMY, 0, u2); return &tybot; } // occurs check
                     dti(G_AR, 0, u2);
                     return unify_meet_pointed(u1, u2);
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
                 default: return &tybot;
             }
         }
@@ -460,16 +455,17 @@ ty *unify_meet_pointed(ty* u1, ty* u2) {
                         u1->tydat.tv = u2;
                     }
                     return u2;
-                case SUBSTITUTED: return unify_meet_pointed(u1, ty_find(u2));
                 case TYBOT: return &tybot;
+                case SUBSTITUTED: substituted_given("unify_meet_pointed");
             }
         }
-        case SUBSTITUTED: return unify_meet_pointed(ty_find(u1), u2);
+        case SUBSTITUTED: substituted_given("unify_meet_pointed");
         case TYBOT: return &tybot;
     }
 }
 
 int ty_is_bottom_free(ty *u) {
+    u = ty_find(u);
     switch (u->tykind) {
         case TYBOT: return 0;
         case TYFUN: return ty_is_bottom_free(u->tydat.tyfun.left) && ty_is_bottom_free(u->tydat.tyfun.right);
@@ -481,7 +477,6 @@ int ty_is_bottom_free(ty *u) {
             return 1;
         case TYREF: return ty_is_bottom_free(u->tydat.tyref);
         case TYARRAY: return ty_is_bottom_free(u->tydat.tyarray);
-        case SUBSTITUTED: return ty_is_bottom_free(ty_find(u));
         default: return 1;
     }
 }

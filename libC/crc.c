@@ -285,10 +285,8 @@ crc* alloc_crc(crc *candidate) {
 	// fprintf(stderr, "\n");
 	if (candidate->crckind == C_TV) {
 		ty *tv = candidate->crcdat.tv.tv_ptr;
-		if (tv->tykind == SUBSTITUTED) {
-			tv = ty_find(tv);
-			candidate->crcdat.tv.tv_ptr = tv;
-		}
+		tv = ty_find(tv);
+		candidate->crcdat.tv.tv_ptr = tv;
 		if (tv->tykind != TYVAR) return normalize_tv(candidate);
 	}
     #ifdef HASH
@@ -523,14 +521,12 @@ crc *normalize_tv(crc *c) {
 		#ifdef MONOTONIC
 		case TYBOT: tybot_given("normalize_tv");
 		#endif
-		case SUBSTITUTED: {
-			printf("SUBSTITUTED is given to normalize_tv\n");
-			exit(1);
-		}
+		case SUBSTITUTED: substituted_given("normalize_tv");
 	}
 }
 
 static inline int occur_check_ty(ty *u, const ty *tv) {
+	u = ty_find(u);
 	switch (u->tykind) {
 		case DYN:
 		case BASE_INT:
@@ -556,9 +552,7 @@ static inline int occur_check_ty(ty *u, const ty *tv) {
 			return occur_check_ty(u->tydat.tyarray, tv);
 		case TYVAR:
 			return u == tv;
-		case SUBSTITUTED:
-			u = ty_find(u);
-			return occur_check_ty(u, tv);
+		case SUBSTITUTED: substituted_given("occur_check_ty");
 		#ifdef MONOTONIC
 		case TYBOT: return 0;
 		#endif
@@ -1018,6 +1012,8 @@ static crc **heap_crcs(crc **tmp, uint16_t size) {
 }
 
 crc *make_s_coercion(ty *u1, ty *u2) {
+	u1 = ty_find(u1);
+	u2 = ty_find(u2);
 	if (ty_equal(u1, u2)) return &crc_id;
 	crc temp = {};
 	crc temp_proj = { .has_proj = 1 };
@@ -1067,10 +1063,7 @@ crc *make_s_coercion(ty *u1, ty *u2) {
 				case TYREF: return new_mref(&temp_proj, &tydyn, u2->tydat.tyref, &temp);
 				case TYARRAY: return new_marray(&temp_proj, &tydyn, u2->tydat.tyarray, &temp);
 				case TYVAR: return new_tv(&temp_proj, u2, &temp);
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
+				case SUBSTITUTED: substituted_given("make_s_coercion");
 				#ifdef MONOTONIC
 				case TYBOT: tybot_given("make_s_coercion");
 				#endif
@@ -1080,10 +1073,6 @@ crc *make_s_coercion(ty *u1, ty *u2) {
             switch (u2->tykind) {
                 case DYN: return &crc_inj_INT;
                 case BASE_INT: return &crc_id;
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
 				default: cannot_unify_crc(u1, u2);
             }
         }
@@ -1091,10 +1080,6 @@ crc *make_s_coercion(ty *u1, ty *u2) {
             switch (u2->tykind) {
                 case DYN: return &crc_inj_BOOL;
                 case BASE_BOOL: return &crc_id;
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
 				default: cannot_unify_crc(u1, u2);
             }
         }
@@ -1102,10 +1087,6 @@ crc *make_s_coercion(ty *u1, ty *u2) {
             switch (u2->tykind) {
                 case DYN: return &crc_inj_UNIT;
                 case BASE_UNIT: return &crc_id;
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
 				default: cannot_unify_crc(u1, u2);
             }
         }
@@ -1113,10 +1094,6 @@ crc *make_s_coercion(ty *u1, ty *u2) {
             switch (u2->tykind) {
                 case DYN: return &crc_inj_FLOAT;
                 case BASE_FLOAT: return &crc_id;
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
 				default: cannot_unify_crc(u1, u2);
             }
         }
@@ -1124,10 +1101,6 @@ crc *make_s_coercion(ty *u1, ty *u2) {
             switch (u2->tykind) {
                 case DYN: return &crc_inj_CHAR;
                 case BASE_CHAR: return &crc_id;
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
 				default: cannot_unify_crc(u1, u2);
             }
         }
@@ -1135,10 +1108,6 @@ crc *make_s_coercion(ty *u1, ty *u2) {
             switch (u2->tykind) {
                 case DYN: return &crc_inj_STRING;
                 case BASE_STRING: return &crc_id;
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
 				default: cannot_unify_crc(u1, u2);
             }
         }
@@ -1146,10 +1115,6 @@ crc *make_s_coercion(ty *u1, ty *u2) {
             switch (u2->tykind) {
                 case DYN: return &crc_inj_DUMMY;
                 case BASE_DUMMY: return &crc_id;
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
 				default: cannot_unify_crc(u1, u2);
             }
         }
@@ -1173,10 +1138,6 @@ crc *make_s_coercion(ty *u1, ty *u2) {
 						return new_fun(&temp, c1, c2, &temp);
 					}
                 }
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
                 default: cannot_unify_crc(u1, u2);
             }
         }
@@ -1198,10 +1159,6 @@ crc *make_s_coercion(ty *u1, ty *u2) {
 						return new_list(&temp, c, &temp);
 					}
                 }
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
                 default: cannot_unify_crc(u1, u2);
             }
         }
@@ -1234,10 +1191,6 @@ crc *make_s_coercion(ty *u1, ty *u2) {
                         return new_tuple(&temp, size, heap_crcs(tmp, size), &temp);
                     }
                 }
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
                 default: cannot_unify_crc(u1, u2);
             }
         }
@@ -1245,10 +1198,6 @@ crc *make_s_coercion(ty *u1, ty *u2) {
             switch (u2->tykind) {
                 case DYN: return new_mref(&temp, u1->tydat.tyref, &tydyn, &temp_inj);
                 case TYREF: return new_mref(&temp, u1->tydat.tyref, u2->tydat.tyref, &temp);
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
                 default: cannot_unify_crc(u1, u2);
             }
         }
@@ -1256,10 +1205,6 @@ crc *make_s_coercion(ty *u1, ty *u2) {
             switch (u2->tykind) {
                 case DYN: return new_marray(&temp, u1->tydat.tyarray, &tydyn, &temp_inj);
                 case TYARRAY: return new_marray(&temp, u1->tydat.tyarray, u2->tydat.tyarray, &temp);
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
                 default: cannot_unify_crc(u1, u2);
             }
         }
@@ -1267,17 +1212,10 @@ crc *make_s_coercion(ty *u1, ty *u2) {
             switch (u2->tykind) {
                 case DYN: return new_tv(&temp, u1, &temp_inj);
 				case TYVAR: return &crc_id;
-				case SUBSTITUTED: {
-					u2 = ty_find(u2);
-					return make_s_coercion(u1, u2);
-				}
                 default: cannot_unify_crc(u1, u2);
             }
         }
-		case SUBSTITUTED: {
-			u1 = ty_find(u1);
-			return make_s_coercion(u1, u2);
-		}
+		case SUBSTITUTED: substituted_given("make_s_coercion");
 		#ifdef MONOTONIC
 		case TYBOT: tybot_given("make_s_coercion");
 		#endif
@@ -1307,6 +1245,7 @@ crc *wrap_fn(crc *c1, crc *c2) {
 }
 
 crc *make_s_coercion_to_dyn(ty *u1) {
+	u1 = ty_find(u1);
 	crc temp = {};
 	crc temp_inj = { .has_inj = 1 };
 	switch (u1->tykind) {
@@ -1352,7 +1291,7 @@ crc *make_s_coercion_to_dyn(ty *u1) {
 		case TYREF: return new_mref(&temp, u1->tydat.tyref, &tydyn, &temp_inj);
 		case TYARRAY: return new_marray(&temp, u1->tydat.tyarray, &tydyn, &temp_inj);
 		case TYVAR: return new_tv(&temp, u1, &temp_inj);
-		case SUBSTITUTED: return make_s_coercion_to_dyn(ty_find(u1));
+		case SUBSTITUTED: substituted_given("make_s_coercion_to_dyn");
 		#ifdef MONOTONIC
 		case TYBOT: tybot_given("make_s_coercion_to_dyn");
 		#endif
@@ -1360,6 +1299,7 @@ crc *make_s_coercion_to_dyn(ty *u1) {
 }
 
 crc *make_s_coercion_from_dyn(ty *u2) {
+	u2 = ty_find(u2);
 	crc temp = {};
 	crc temp_proj = { .has_proj = 1 };
 	switch (u2->tykind) {
@@ -1405,7 +1345,7 @@ crc *make_s_coercion_from_dyn(ty *u2) {
 		case TYREF: return new_mref(&temp_proj, &tydyn, u2->tydat.tyref, &temp);
 		case TYARRAY: return new_marray(&temp_proj, &tydyn, u2->tydat.tyarray, &temp);
 		case TYVAR: return new_tv(&temp_proj, u2, &temp);
-		case SUBSTITUTED: return make_s_coercion_from_dyn(ty_find(u2));
+		case SUBSTITUTED: substituted_given("make_s_coercion_from_dyn");
 		#ifdef MONOTONIC
 		case TYBOT: tybot_given("make_s_coercion_from_dyn");
 		#endif
