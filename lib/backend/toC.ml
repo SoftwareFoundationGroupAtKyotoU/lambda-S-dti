@@ -34,6 +34,7 @@ let toC_ty = function
   | TyString -> Addr "tystring"
   | TyDummy -> Addr "tydummy"
   | TyDyn -> Addr "tydyn"
+  | TyBot -> Addr "tybot"
   | TyFun (TyDyn, TyDyn) -> Addr "tyfn"
   | TyFun (_, _) as u -> Addr (TyManager.find u)
   | TyList TyDyn -> Addr "tyli"
@@ -56,7 +57,6 @@ let toC_ty = function
   | TyVar (i, { contents = Some (TyArray _) }) -> Var (Format.asprintf "_tyarray%d" i)
   | TyVar _ -> raise @@ ToC_bug "tyvar should not contain other than constructor type"
   | TyCoercion _ -> raise @@ ToC_error "toC_ty tycoercion"
-  | TyBot -> failwith "NotImplemented: ⊥ in libC is yet"
 
 let toC_ta = function
   | Ty u -> toC_ty u
@@ -226,11 +226,14 @@ let rec toC_crc_gen ~fresh_tmp ~heap_tuple_arr x c =
           "crcdat", Struct ["ref_crc", Struct ["c1", ptr_crc1; "c2", ptr_crc2]]
         ]
       )
-    | CMRef (_, u, _) -> (* libC keeps only the middle *)
+    | CMRef (u1, u, u2) -> (* libC keeps only the middle *)
       [],
       Struct (
         ("crckind", Var "C_REF") :: info_proj_inj @ [
           "has_tv", Int has_tv_val;
+          "has_bot_mid", Int (if Type_utils.is_bottom_free u then 0 else 1);
+          "mid_eq_src", Int (if Type_utils.is_equal u1 u then 1 else 0);
+          "mid_eq_dst", Int (if Type_utils.is_equal u u2 then 1 else 0);
           "crcdat", Struct ["mref_crc", toC_ty u]
         ]
       )
@@ -244,11 +247,14 @@ let rec toC_crc_gen ~fresh_tmp ~heap_tuple_arr x c =
           "crcdat", Struct ["array_crc", Struct ["c1", ptr_crc1; "c2", ptr_crc2]]
         ]
       )
-    | CMArray (_, u, _) ->
+    | CMArray (u1, u, u2) ->
       [],
       Struct (
         ("crckind", Var "C_ARRAY") :: info_proj_inj @ [
           "has_tv", Int has_tv_val;
+          "has_bot_mid", Int (if Type_utils.is_bottom_free u then 0 else 1);
+          "mid_eq_src", Int (if Type_utils.is_equal u1 u then 1 else 0);
+          "mid_eq_dst", Int (if Type_utils.is_equal u u2 then 1 else 0);
           "crcdat", Struct ["marray_crc", toC_ty u]
         ]
       )
@@ -316,12 +322,6 @@ let rec make_s_coercion_call ~from u rtti : stm list * exp =
     in
     [], (if from then App (Var "make_s_coercion_from_ground", [Var g; rtti])
          else App (Var "make_s_coercion_to_ground", [rtti; Var g]))
-  | TyRef _ ->
-    [], if from then App (Var "make_s_coercion_from_mref", [rtti])
-      else App (Var "make_s_coercion_to_mref", [rtti; Dot (Arrow (toC_ty u, "tydat"), "tyref")])
-  | TyArray _ ->
-    [], if from then App (Var "make_s_coercion_from_marray", [rtti])
-      else App (Var "make_s_coercion_to_marray", [rtti; Dot (Arrow (toC_ty u, "tydat"), "tyarray")])
   | TyList t ->
     let elem_rtti = Dot (Arrow (rtti, "tydat"), "tylist") in
     let dyn_stms, dyn_exp = dyn_branch () in

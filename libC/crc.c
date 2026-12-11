@@ -27,13 +27,8 @@ crc crc_inj_STRING = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_STRI
 crc crc_inj_DUMMY = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_DUMMY } };
 crc crc_inj_FN = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_FN } };
 crc crc_inj_LI = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_LI } };
-#ifdef MONOTONIC
-crc crc_inj_RF = { .crckind = C_REF, .has_inj = 1, .crcdat = { .mref_crc = &tydyn } };
-crc crc_inj_AR = { .crckind = C_ARRAY, .has_inj = 1, .crcdat = { .marray_crc = &tydyn } };
-#else
-crc crc_inj_RF = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_RF } };
-crc crc_inj_AR = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_AR } };
-#endif
+crc crc_inj_RF = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_RF } }; // Ref(?,?,?) = id{Ref ?} in monotonic
+crc crc_inj_AR = { .crckind = C_ID, .has_inj = 1, .crcdat = { .id.g = G_AR } }; // Array(?,?,?) = id{Array ?} in monotonic
 
 static inline crc* create_new_crc(crc* candidate) {
 	#ifdef PROFILE
@@ -67,9 +62,16 @@ static inline uint32_t mix32(uint32_t h) {
 }
 
 static uint32_t hash_crc(const crc *c) {
+    // header
+    uint32_t bits = (c->has_proj << 3) | (c->has_inj << 2) | (c->has_tv << 1) | c->p_proj;
+    #ifdef MONOTONIC
+    bits = (bits << 3) | (c->has_bot_mid << 2) | (c->mid_eq_src << 1) | c->mid_eq_dst;
+    #endif
     uint32_t h = c->crckind;
-    h = (h * 31) + ((c->has_proj << 3) | (c->has_inj << 2) | (c->has_tv << 1) | c->p_proj);
+    h = (h * 31) + bits;
     h = (h * 31) + c->rid_proj;
+
+    // payload
 
     switch (c->crckind) {
 		case C_ID:
@@ -123,15 +125,23 @@ static uint32_t hash_crc(const crc *c) {
 static int eq_crc(const crc *a, const crc *b) {
     if (a == b) return 1;
     
+    // header
     if (a->crckind  != b->crckind  ||
 		a->has_proj != b->has_proj ||
 		a->has_inj  != b->has_inj  ||
 		a->has_tv   != b->has_tv   ||
+		#ifdef MONOTONIC
+		a->has_bot_mid != b->has_bot_mid ||
+		a->mid_eq_src  != b->mid_eq_src  ||
+		a->mid_eq_dst  != b->mid_eq_dst  ||
+		#endif
         a->p_proj   != b->p_proj   ||
         a->rid_proj != b->rid_proj
 	) {
         return 0;
     }
+
+    // payload
 
     switch (a->crckind) {
 		case C_ID:
@@ -356,18 +366,26 @@ static inline crc* new_tuple(const crc *proj, uint16_t size, crc **crcs, const c
 }
 
 #ifdef MONOTONIC
-// has_tv is decided by caller
-static inline crc* new_mref_tv(const crc *proj, ty *u, const crc *inj, uint8_t has_tv) {
+// has_tv, mid_eq_src and mid_eq_dst are decided by caller
+static inline crc* new_mref_tv(const crc *proj, ty *u, const crc *inj, uint8_t has_tv, uint8_t src, uint8_t dst) {
     crc temp = {
 		.crckind = C_REF, .has_proj = proj->has_proj, .has_inj = inj->has_inj,
-		.has_tv = has_tv, .p_proj = proj->p_proj, .rid_proj = proj->rid_proj,
+		.has_tv = has_tv, .has_bot_mid = !ty_is_bottom_free(u), .mid_eq_src = src, .mid_eq_dst = dst,
+		.p_proj = proj->p_proj, .rid_proj = proj->rid_proj,
 		.crcdat.mref_crc = u
 	};
     return alloc_crc(&temp);
 }
-static inline crc* new_mref(const crc *proj, ty *u, const crc *inj) {
+// (G?p;)Ref(U1, M, U2)(;G!) given src (M = U1) and dst (M = U2), which is (G?p;)id(;G!) if both hold
+static inline crc* new_mref_mid(const crc *proj, ty *m, const crc *inj, uint8_t src, uint8_t dst) {
+	if (src && dst) return new_id(proj, G_RF, 0, inj);
 	// has_tv = 1 for first aid
-	return new_mref_tv(proj, u, inj, 1);
+	return new_mref_tv(proj, m, inj, 1, src, dst);
+}
+// (G?p;)Ref(U1, U1 & U2, U2)(;G!) for consistent U1 and U2
+static inline crc* new_mref(const crc *proj, ty *u1, ty *u2, const crc *inj) {
+	ty *m = unify_meet_pointed(u1, u2); // instantiates nothing since U1 ~ U2
+	return new_mref_mid(proj, m, inj, ty_equal(m, u1), ty_equal(m, u2));
 }
 #else //MONOTONIC
 static inline crc* new_ref(const crc *proj, crc *c1, crc *c2, const crc *inj) {
@@ -381,18 +399,26 @@ static inline crc* new_ref(const crc *proj, crc *c1, crc *c2, const crc *inj) {
 #endif //MONOTONIC
 
 #ifdef MONOTONIC
-// has_tv is decided by caller
-static inline crc* new_marray_tv(const crc *proj, ty *u, const crc *inj, uint8_t has_tv) {
+// has_tv, mid_eq_src and mid_eq_dst are decided by caller
+static inline crc* new_marray_tv(const crc *proj, ty *u, const crc *inj, uint8_t has_tv, uint8_t src, uint8_t dst) {
     crc temp = {
 		.crckind = C_ARRAY, .has_proj = proj->has_proj, .has_inj = inj->has_inj,
-		.has_tv = has_tv, .p_proj = proj->p_proj, .rid_proj = proj->rid_proj,
+		.has_tv = has_tv, .has_bot_mid = !ty_is_bottom_free(u), .mid_eq_src = src, .mid_eq_dst = dst,
+		.p_proj = proj->p_proj, .rid_proj = proj->rid_proj,
 		.crcdat.marray_crc = u
 	};
     return alloc_crc(&temp);
 }
-static inline crc* new_marray(const crc *proj, ty *u, const crc *inj) {
+// (G?p;)Array(U1, M, U2)(;G!) given src (M = U1) and dst (M = U2), which is (G?p;)id(;G!) if both hold
+static inline crc* new_marray_mid(const crc *proj, ty *m, const crc *inj, uint8_t src, uint8_t dst) {
+	if (src && dst) return new_id(proj, G_AR, 0, inj);
 	// has_tv = 1 for first aid
-	return new_marray_tv(proj, u, inj, 1);
+	return new_marray_tv(proj, m, inj, 1, src, dst);
+}
+// (G?p;)Array(U1, U1 & U2, U2)(;G!) for consistent U1 and U2
+static inline crc* new_marray(const crc *proj, ty *u1, ty *u2, const crc *inj) {
+	ty *m = unify_meet_pointed(u1, u2); // instantiates nothing since U1 ~ U2
+	return new_marray_mid(proj, m, inj, ty_equal(m, u1), ty_equal(m, u2));
 }
 #else //MONOTONIC
 static inline crc* new_array(const crc *proj, crc *c1, crc *c2, const crc *inj) {
@@ -422,6 +448,14 @@ static inline crc *new_bot(const crc *proj, const ground_ty g, const uint16_t si
 	};
     return alloc_crc(&temp);
 }
+
+#ifdef MONOTONIC
+static void tybot_given(const char *f) __attribute__((noreturn));
+static void tybot_given(const char *f) {
+	printf("⊥ is given to %s\n", f);
+	exit(1);
+}
+#endif
 
 crc *normalize_tv(crc *c) {
 	// fprintf(stderr, "TRACE norm ");
@@ -459,7 +493,7 @@ crc *normalize_tv(crc *c) {
 		}
 		case TYREF: {
 			#ifdef MONOTONIC
-			return new_mref(c, tv->tydat.tyref, c);
+			return new_mref_tv(c, tv->tydat.tyref, c, 1, !c->has_proj, !c->has_inj);
 			#else
 			crc inv_c = {
 				.crckind = C_TV, .has_proj = c->has_inj, .has_inj = c->has_proj,
@@ -471,7 +505,7 @@ crc *normalize_tv(crc *c) {
 		}
 		case TYARRAY: {
 			#ifdef MONOTONIC
-			return new_marray(c, tv->tydat.tyarray, c);
+			return new_marray_tv(c, tv->tydat.tyarray, c, 1, !c->has_proj, !c->has_inj);
 			#else
 			crc inv_c = {
 				.crckind = C_TV, .has_proj = c->has_inj, .has_inj = c->has_proj,
@@ -486,6 +520,9 @@ crc *normalize_tv(crc *c) {
 			printf("tydyn is substituted to tyvar (in normalize_tv)\n");
 			exit(1);
 		}
+		#ifdef MONOTONIC
+		case TYBOT: tybot_given("normalize_tv");
+		#endif
 		case SUBSTITUTED: {
 			printf("SUBSTITUTED is given to normalize_tv\n");
 			exit(1);
@@ -522,6 +559,9 @@ static inline int occur_check_ty(ty *u, const ty *tv) {
 		case SUBSTITUTED:
 			u = ty_find(u);
 			return occur_check_ty(u, tv);
+		#ifdef MONOTONIC
+		case TYBOT: return 0;
+		#endif
 	}
 }
 
@@ -630,7 +670,7 @@ static inline crc *compose_tv_bot(crc *c1, ty *tv, crc *c2) { // X?p should not 
 // use the original pointer of type value if the meet U''
 // is structurally equals to either U or U'
 static inline ty *compose_mkey(ty *u1, ty *u2, uint8_t has_tv) {
-	ty *meet = unify_meet(u1, u2);
+	ty *meet = unify_meet_pointed(u1, u2);
 	if (has_tv || meet == u1 || meet == u2) return meet;
 	if (ty_equal(meet, u1)) return u1;
 	if (ty_equal(meet, u2)) return u2;
@@ -790,8 +830,12 @@ static crc* internal_compose(crc *c1, crc *c2) {
 				case C_REF: {
 					#ifdef MONOTONIC // (G?p;)mref(U)(;G!) ;;; (H?q;)mref(U')(;H!)
 					uint8_t has_tv = c1->has_tv | c2->has_tv;
-					ty *meet = compose_mkey(c1->crcdat.mref_crc, c2->crcdat.mref_crc, has_tv); // U'' = unify_meet(U, U')
-					return new_mref_tv(c1, meet, c2, has_tv); // (G?p;)mref(U'')(;H!), has_tv is conservative
+					ty *m1 = c1->crcdat.mref_crc, *m2 = c2->crcdat.mref_crc;
+					ty *meet = compose_mkey(m1, m2, has_tv);
+					uint8_t src = c1->mid_eq_src && ty_equal(meet, m1);
+					uint8_t dst = c2->mid_eq_dst && ty_equal(meet, m2);
+					if (src && dst) return new_id(c1, G_RF, 0, c2);
+					return new_mref_tv(c1, meet, c2, has_tv, src, dst);
 					#else // (G?p;)ref(s1,s2)(;G!) ;;; (H?q;)ref(t1,t2)(;H!)
 					crc *cref1 = compose(c1->crcdat.ref_crc.c1, c2->crcdat.ref_crc.c1); // c1 = s1 ;;; t1
 					crc *cref2 = compose(c2->crcdat.ref_crc.c2, c1->crcdat.ref_crc.c2); // c2 = s2 ;;; t2
@@ -821,8 +865,12 @@ static crc* internal_compose(crc *c1, crc *c2) {
 				case C_ARRAY: {
 					#ifdef MONOTONIC // (G?p;)marray(U)(;G!) ;;; (H?q;)marray(U')(;H!)
 					uint8_t has_tv = c1->has_tv | c2->has_tv;
-					ty *meet = compose_mkey(c1->crcdat.marray_crc, c2->crcdat.marray_crc, has_tv); // U'' = unify_meet(U, U')
-					return new_marray_tv(c1, meet, c2, has_tv); // (G?p;)marray(U'')(;H!), has_tv is conservative
+					ty *m1 = c1->crcdat.marray_crc, *m2 = c2->crcdat.marray_crc;
+					ty *meet = compose_mkey(m1, m2, has_tv);
+					uint8_t src = c1->mid_eq_src && ty_equal(meet, m1);
+					uint8_t dst = c2->mid_eq_dst && ty_equal(meet, m2);
+					if (src && dst) return new_id(c1, G_AR, 0, c2);
+					return new_marray_tv(c1, meet, c2, has_tv, src, dst);
 					#else // (G?p;)array(s1,s2)(;G!) ;;; (H?q;)array(t1,t2)(;H!)
 					crc *carray1 = compose(c1->crcdat.array_crc.c1, c2->crcdat.array_crc.c1); // c1 = s1 ;;; t1
 					crc *carray2 = compose(c2->crcdat.array_crc.c2, c1->crcdat.array_crc.c2); // c2 = s2 ;;; t2
@@ -1016,13 +1064,16 @@ crc *make_s_coercion(ty *u1, ty *u2) {
 						return new_tuple(&temp_proj, size, heap_crcs(tmp, size), &temp);
 					}
 				}
-				case TYREF: return new_mref(&temp_proj, u2->tydat.tyref, &temp);
-				case TYARRAY: return new_marray(&temp_proj, u2->tydat.tyarray, &temp);
+				case TYREF: return new_mref(&temp_proj, &tydyn, u2->tydat.tyref, &temp);
+				case TYARRAY: return new_marray(&temp_proj, &tydyn, u2->tydat.tyarray, &temp);
 				case TYVAR: return new_tv(&temp_proj, u2, &temp);
 				case SUBSTITUTED: {
 					u2 = ty_find(u2);
 					return make_s_coercion(u1, u2);
 				}
+				#ifdef MONOTONIC
+				case TYBOT: tybot_given("make_s_coercion");
+				#endif
 			}
 		}
         case BASE_INT: {
@@ -1192,8 +1243,8 @@ crc *make_s_coercion(ty *u1, ty *u2) {
         }
         case TYREF: {
             switch (u2->tykind) {
-                case DYN: return new_mref(&temp, &tydyn, &temp_inj);
-                case TYREF: return new_mref(&temp, u2->tydat.tyref, &temp);
+                case DYN: return new_mref(&temp, u1->tydat.tyref, &tydyn, &temp_inj);
+                case TYREF: return new_mref(&temp, u1->tydat.tyref, u2->tydat.tyref, &temp);
 				case SUBSTITUTED: {
 					u2 = ty_find(u2);
 					return make_s_coercion(u1, u2);
@@ -1203,8 +1254,8 @@ crc *make_s_coercion(ty *u1, ty *u2) {
         }
         case TYARRAY: {
             switch (u2->tykind) {
-                case DYN: return new_marray(&temp, &tydyn, &temp_inj);
-                case TYARRAY: return new_marray(&temp, u2->tydat.tyarray, &temp);
+                case DYN: return new_marray(&temp, u1->tydat.tyarray, &tydyn, &temp_inj);
+                case TYARRAY: return new_marray(&temp, u1->tydat.tyarray, u2->tydat.tyarray, &temp);
 				case SUBSTITUTED: {
 					u2 = ty_find(u2);
 					return make_s_coercion(u1, u2);
@@ -1227,6 +1278,9 @@ crc *make_s_coercion(ty *u1, ty *u2) {
 			u1 = ty_find(u1);
 			return make_s_coercion(u1, u2);
 		}
+		#ifdef MONOTONIC
+		case TYBOT: tybot_given("make_s_coercion");
+		#endif
     }
 }
 
@@ -1295,11 +1349,13 @@ crc *make_s_coercion_to_dyn(ty *u1) {
 				return new_tuple(&temp, size, heap_crcs(tmp, size), &temp_inj);
 			}
 		}
-		// TyRef/TyArray(monotonic) は target = Dyn を保持するだけでよい(中身は不要)。
-		case TYREF: return new_mref(&temp, &tydyn, &temp_inj);
-		case TYARRAY: return new_marray(&temp, &tydyn, &temp_inj);
+		case TYREF: return new_mref(&temp, u1->tydat.tyref, &tydyn, &temp_inj);
+		case TYARRAY: return new_marray(&temp, u1->tydat.tyarray, &tydyn, &temp_inj);
 		case TYVAR: return new_tv(&temp, u1, &temp_inj);
 		case SUBSTITUTED: return make_s_coercion_to_dyn(ty_find(u1));
+		#ifdef MONOTONIC
+		case TYBOT: tybot_given("make_s_coercion_to_dyn");
+		#endif
 	}
 }
 
@@ -1346,10 +1402,13 @@ crc *make_s_coercion_from_dyn(ty *u2) {
 				return new_tuple(&temp_proj, size, heap_crcs(tmp, size), &temp);
 			}
 		}
-		case TYREF: return new_mref(&temp_proj, u2->tydat.tyref, &temp);
-		case TYARRAY: return new_marray(&temp_proj, u2->tydat.tyarray, &temp);
+		case TYREF: return new_mref(&temp_proj, &tydyn, u2->tydat.tyref, &temp);
+		case TYARRAY: return new_marray(&temp_proj, &tydyn, u2->tydat.tyarray, &temp);
 		case TYVAR: return new_tv(&temp_proj, u2, &temp);
 		case SUBSTITUTED: return make_s_coercion_from_dyn(ty_find(u2));
+		#ifdef MONOTONIC
+		case TYBOT: tybot_given("make_s_coercion_from_dyn");
+		#endif
 	}
 }
 
@@ -1377,50 +1436,6 @@ crc *make_s_coercion_from_ground(ground_ty g, ty *u2) {
 		}
 	} else {
 		return &crc_id;
-	}
-}
-
-crc *make_s_coercion_to_mref(ty *u1, ty *u2) {
-	if (u1 == &tydyn) {
-		crc temp = {};
-		crc temp_proj = { .has_proj = 1 };
-		return new_mref(&temp_proj, u2, &temp);
-	} else {
-		crc temp = {};
-		return new_mref(&temp, u2, &temp);
-	}
-}
-
-crc *make_s_coercion_from_mref(ty *u2) {
-	if (u2 == &tydyn) {
-		crc temp = {};
-		crc temp_inj = { .has_inj = 1 };
-		return new_mref(&temp, &tydyn, &temp_inj);
-	} else {
-		crc temp = {};
-		return new_mref(&temp, u2, &temp);
-	}
-}
-
-crc *make_s_coercion_to_marray(ty *u1, ty *u2) {
-	if (u1 == &tydyn) {
-		crc temp = {};
-		crc temp_proj = { .has_proj = 1 };
-		return new_marray(&temp_proj, u2, &temp);
-	} else {
-		crc temp = {};
-		return new_marray(&temp, u2, &temp);
-	}
-}
-
-crc *make_s_coercion_from_marray(ty *u2) {
-	if (u2 == &tydyn) {
-		crc temp = {};
-		crc temp_inj = { .has_inj = 1 };
-		return new_marray(&temp, &tydyn, &temp_inj);
-	} else {
-		crc temp = {};
-		return new_marray(&temp, u2, &temp);
 	}
 }
 #endif

@@ -614,7 +614,8 @@ void sc_push(value r, valkind k, ty* u) {
 
 static inline void ref_apply_monotonic_coercion(ref *r, ty *u) {
 	ty* u_ = r->u;
-	ty* u__ = unify_meet(u, u_);
+	ty* u__ = unify_meet_pointed(u, u_);
+	if (!ty_is_bottom_free(u__)) blame(0, 1); // TODO: blame label
 	if (!ty_equal(u_, u__)) {
 		value v = r->v;
 		crc* s = make_s_coercion(u_, u__);
@@ -626,7 +627,8 @@ static inline void ref_apply_monotonic_coercion(ref *r, ty *u) {
 
 static inline void array_apply_monotonic_coercion(arr *a, ty *u) {
 	ty* u_ = a->u;
-	ty* u__ = unify_meet(u, u_);
+	ty* u__ = unify_meet_pointed(u, u_);
+	if (!ty_is_bottom_free(u__)) blame(0, 1); // TODO: blame label
 	if (!ty_equal(u_, u__)) {
 		uint32_t length = a->length;
 		crc* s = make_s_coercion(u_, u__);
@@ -818,6 +820,7 @@ value coerce(value v, crc *s, uint8_t suspend) {
 		case C_REF: { // v<(G?p;)ref(s')(;G!)>
 			v = remove_inj(v, G_RF, 0, s);
 			#ifdef MONOTONIC
+			if (s->has_bot_mid) blame(0, 1); // the middle contains ⊥, TODO: blame label
 			if (suspend) {
 				sc_push(v, PSI_REF, s->crcdat.mref_crc);
 			} else {
@@ -851,6 +854,7 @@ value coerce(value v, crc *s, uint8_t suspend) {
 		case C_ARRAY: { // v<(G?p;)arr(s')(;G!)>
 			v = remove_inj(v, G_AR, 0, s);
 			#ifdef MONOTONIC
+			if (s->has_bot_mid) blame(0, 1); // the middle contains ⊥, TODO: blame label
 			if (suspend) {
 				sc_push(v, PSI_ARRAY, s->crcdat.marray_crc);
 			} else {

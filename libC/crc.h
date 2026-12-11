@@ -22,6 +22,13 @@ typedef struct crc {
 
 	uint8_t has_tv  : 1;
 
+	#ifdef MONOTONIC
+	// for MREF/MARRAY Ref(U1, M, U2)
+	uint8_t has_bot_mid : 1; // M contains ⊥
+	uint8_t mid_eq_src : 1;  // M = U1
+	uint8_t mid_eq_dst : 1;  // M = U2
+	#endif
+
 	uint8_t p_proj : 1;
 	uint32_t rid_proj;
 
@@ -108,13 +115,9 @@ crc *wrap_fn(crc*, crc*);
 
 crc *make_s_coercion_to_dyn(ty*);
 crc *make_s_coercion_to_ground(ty*, ground_ty);
-crc *make_s_coercion_to_mref(ty*, ty*);
-crc *make_s_coercion_to_marray(ty*, ty*);
 
 crc *make_s_coercion_from_dyn(ty*);
 crc *make_s_coercion_from_ground(ground_ty, ty*);
-crc *make_s_coercion_from_mref(ty*);
-crc *make_s_coercion_from_marray(ty*);
 #endif
 
 #endif

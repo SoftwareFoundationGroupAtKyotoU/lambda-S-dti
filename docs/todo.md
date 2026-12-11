@@ -12,7 +12,7 @@
 mref, marrayのcoercionのhash consing導入に必須
 単純に実装しようとすると、DTIの実装の変更が必須
 
-- 背景: monotonic の `C_REF`/`C_ARRAY` の crc は `ty*` をキーに持ち、`intern_table` はポインタで比較する。`unify_meet` は複合型を毎回新しく確保し、DTI で解決された型も型変数ごとに別ノードになるため、型を正規化しないとキーが一致せず intern が効かない。現状は `new_mref`/`new_marray` で `has_tv = 1` に固定しており（安全側）、mref/marray の crc は intern も compose cache も使われない
+- 背景: monotonic の `C_REF`/`C_ARRAY` の crc は `ty*` をキーに持ち、`intern_table` はポインタで比較する。`unify_meet_pointed`（libC/ty.c）は複合型を毎回新しく確保し、DTI で解決された型も型変数ごとに別ノードになるため、型を正規化しないとキーが一致せず intern が効かない。現状は `new_mref`/`new_marray` で `has_tv = 1` に固定しており（安全側）、mref/marray の crc は intern も compose cache も使われない
 - 一度試した実装（取り消し済み）: `ty` に `has_tv` を持たせ、`has_tv == 0` の型を crc と同じ方式の表で intern する（`alloc_ty`、static な型は `set_static_tys` で登録）
 - 問題点: `dti` は複合型の子を `newty()` で作って後から上書きし、基本型にも `*tv = tyint` のコピーで解決する。そのため親の `has_tv` が DTI 後も 1 のまま残り、子も正規ノードにならない。crc の `recompute_has_tv` のように1段見るだけでは足りず（`X := [Y]`, `Y := Y1 -> Y2` など2段以上ネストすると 0 に落ちない）、毎回部分木を再帰的に辿る必要がある
 - toC 側も揃っていない: crc は局所的なもの（crctmp）も `alloc_crc` を通すが、ty の `SetTy` は `GC_MALLOC` して直接代入するだけで生成の入口がない。型を hash cons するなら crc と同じ「テンプレート + `alloc_ty`」に揃えるのがよい（`create_new_ty` がタプル配列をコピーすれば `heap_tuple_arr` も不要）
@@ -85,7 +85,7 @@ ML 側のベンチ driver は 1 プロセスで全 mutant を順に計測する�
 
 方針・議論は [issue #8](https://github.com/SoftwareFoundationGroupAtKyotoU/lambda-S-dti/issues/8) を参照。
 
-monotonic reference/array の失敗は、実際の blame range/polarity ではなく `Utils.Error.dummy_range, Pos`（C ランタイムでは `blame(0, 0)`）で報告している。
+monotonic reference/array の失敗は、実際の blame range/polarity ではなく `Utils.Error.dummy_range, Pos`（C ランタイムでは `blame(0, 1)` や `blame(0, 0)`。range id 0 は実際には最初に登録された range なので、表示される位置は無関係）で報告している。
 
 - **インタプリタ**:
   - deref/subst/get/put（`GetExp`/`PutExp`/`DerefExp`/`SubstExp`）の monotonic 経路が `make_s_coercion` を呼ぶとき。
@@ -93,7 +93,8 @@ monotonic reference/array の失敗は、実際の blame range/polarity では�
 - **`coerce`**（`lib/interpreter/eval.ml`）: middle に ⊥ を含む `CMRef`/`CMArray`（`Ref(U1, U⊥, U2)`）を値に適用したとき。
 - **C ランタイム**:
   - `make_s_coercion`（`libC/crc.c`）にも同じ制約がコメントで書かれている。
-  - `cannot_unify`（`libC/ty.c`）と `cannot_unify_crc`（`libC/crc.c`）は `blame(0, 0)` 固定。
+  - `capp.c` の `coerce`（middle が ⊥ を含む mref/marray の crc を値に適用したとき）と `consume`（meet の結果が ⊥ を含むとき、E-Abort2）は `blame(0, 1)` 固定。
+  - `cannot_unify_crc`（`libC/crc.c`）は `blame(0, 0)` 固定。
   - `write_from_dyn`（`libC/capp.h`）の射影はラベル 0 固定。
 
 **当面追加しない理由**: 比較対象の Grift も monotonic では blame を追跡していない（Gradual-Typing/Grift master 5fa76f8 時点）。
@@ -214,7 +215,7 @@ mutation 後プログラムがインタプリタで評価まで通るかの回�
 
 `lib/backend/toC.ml` の `make_s_coercion_call`（静的型 u に合わせて、実行時型 rtti を辿る crc 生成コードをコンパイル時に展開する）に残っている改善候補（2026-09-27 に検討）。
 
-- **ref/array 要素の読み出しは実質恒等かもしれない**: `TyRef`/`TyArray` の `to_mref`/`to_marray` は、格納されている ref の実行時型と静的型 T の `meet` を取る。monotonic の不変条件（外側の実行時型は、どのビューの静的型と比べても同じかより精密で、格納値自身の実行時型はさらにそれと同じかより精密）が成り立つなら、この meet は何も変えないので、`coerce` を呼ばずに値をそのまま返せる。ただし、型変数（`TYVAR`/`SUBSTITUTED`）が絡む場合（DTI で後から解決される型を含むとき）にも成り立つかは未確認。確認できれば、読み出し側の `TyRef`/`TyArray` 分岐を削れる
+- **ref/array 要素の読み出しは実質恒等かもしれない**: 中身が `TyRef`/`TyArray` のとき、読み出しの coercion は `make_s_coercion` の REF→REF / ARRAY→ARRAY 分岐で、格納されている ref の実行時型と静的型 T の `meet` を取る。monotonic の不変条件（外側の実行時型は、どのビューの静的型と比べても同じかより精密で、格納値自身の実行時型はさらにそれと同じかより精密）が成り立つなら、この meet は何も変えないので、`coerce` を呼ばずに値をそのまま返せる。ただし、型変数（`TYVAR`/`SUBSTITUTED`）が絡む場合（DTI で後から解決される型を含むとき）にも成り立つかは未確認。確認できれば、`toC.ml` の `make_s_coercion_call` で中身が `TyRef`/`TyArray` の読み出しを恒等として扱える
 - **複合型分岐の `rtti == DYN` の枝がデッドかどうか**: `Some u` になるのは u が Dyn を含む非静的型のとき（`translate.ml` の `is_static_type`）で、上の不変条件なら rtti の最外は u と同じ型構成子になるはず。`TyList`/`TyTuple`/`TyFun` の `DYN` 分岐（`dyn_branch`）が実際に通るかは、上と同じく型変数絡みを含めた確認が要る
 - **「u 専用の読み書き関数」を生成する案は効果が小さい見込み**: `read_to_dyn`/`write_from_dyn`（`libC/capp.h`）を一般の u に広げる案を検討した。crc を割り当てずに済むのは、値がその場で決まる即値（Dyn・基底型）の位置だけで、そこは既存の関数ですでにカバーされている。関数や lazy なリスト・タプルは遅延ラッパーが必要なので、crc（相当）の割り当ては避けられない。静的型が基底型の場合は `None` 経路（直接アクセス）になるので、トップレベルで基底型専用の関数が呼ばれることもない。やるなら、ベンチで `make_s_coercion_call` 経路の割合を見てから判断する
 

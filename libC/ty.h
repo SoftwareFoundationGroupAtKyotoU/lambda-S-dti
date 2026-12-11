@@ -20,8 +20,11 @@ typedef struct ty {
 		TYARRAY, //11
 		TYVAR, //12
 		#ifndef CAST
-		BASE_DUMMY, //13, no value inhabits
+		BASE_DUMMY, //13, for occurs check, no value inhabits
 		SUBSTITUTED, //14
+		#endif
+		#ifdef MONOTONIC
+		TYBOT, //15, ⊥ of pointed types
 		#endif
 	} tykind;
 	union tydat {
@@ -47,13 +50,16 @@ extern ty tyunit;
 extern ty tychar;
 extern ty tyfloat;
 extern ty tystring;
-#ifndef CAST
-extern ty tydummy;
-#endif
 extern ty tyfn;
 extern ty tyli;
 extern ty tyrf;
 extern ty tyar;
+#ifndef CAST
+extern ty tydummy;
+#endif
+#ifdef MONOTONIC
+extern ty tybot;
+#endif
 
 ty *(newty)();
 
@@ -69,7 +75,8 @@ ty *get_dyn_tuple_ty(uint16_t);
 #endif
 
 #ifdef MONOTONIC
-ty *unify_meet(ty*, ty*);
+ty *unify_meet_pointed(ty*, ty*);
+int ty_is_bottom_free(ty*);
 #endif
 
 #endif //STATIC
