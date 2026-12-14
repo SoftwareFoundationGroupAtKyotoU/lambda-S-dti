@@ -61,7 +61,7 @@ extern ty tydummy;
 extern ty tybot;
 #endif
 
-ty *(newty)();
+ty *newty(void);
 
 void dti(const ground_ty g, const uint16_t arity, ty *tv);
 

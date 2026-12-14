@@ -24,7 +24,7 @@ ty tydummy = { .tykind = BASE_DUMMY };
 ty tybot = { .tykind = TYBOT };
 #endif
 
-inline ty *newty() {
+inline ty *newty(void) {
 	ty *retty = (ty*)GC_MALLOC(sizeof(ty));
 	retty->tykind = TYVAR;
 	return retty;
@@ -157,8 +157,6 @@ int ty_equal (ty *t1, ty *t2) {
 	t2 = ty_find(t2);
 	#endif
 	if (t1 == t2) return 1;
-	enum tykind tk1 = t1->tykind;
-	enum tykind tk2 = t2->tykind;
 	if (t1->tykind == t2->tykind) {
 		switch (t1->tykind) {
 			case DYN:
@@ -190,8 +188,7 @@ int ty_equal (ty *t1, ty *t2) {
 				return ty_equal(t1->tydat.tyref, t2->tydat.tyref);
             case TYARRAY:
                 return ty_equal(t1->tydat.tyarray, t2->tydat.tyarray);
-			case TYVAR:
-				return t1 == t2;
+			case TYVAR: // distinct type variables (fall through)
             default: return 0;
 		} 
 	} else {

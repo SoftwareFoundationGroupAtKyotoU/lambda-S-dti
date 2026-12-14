@@ -374,16 +374,14 @@ static inline crc* new_mref_tv(const crc *proj, ty *u, const crc *inj, uint8_t h
 	};
     return alloc_crc(&temp);
 }
-// (G?p;)Ref(U1, M, U2)(;G!) given src (M = U1) and dst (M = U2), which is (G?p;)id(;G!) if both hold
-static inline crc* new_mref_mid(const crc *proj, ty *m, const crc *inj, uint8_t src, uint8_t dst) {
+// (G?p;)Ref(U1, U1 & U2, U2)(;G!) for consistent U1 and U2, which is (G?p;)id(;G!) if U1 = U1 & U2 = U2.
+// The meet instantiates type variables in U1 and U2 (DTI) when the other side is more precise.
+static inline crc* new_mref(const crc *proj, ty *u1, ty *u2, const crc *inj) {
+	ty *m = unify_meet_pointed(u1, u2);
+	uint8_t src = ty_equal(m, u1), dst = ty_equal(m, u2);
 	if (src && dst) return new_id(proj, G_RF, 0, inj);
 	// has_tv = 1 for first aid
 	return new_mref_tv(proj, m, inj, 1, src, dst);
-}
-// (G?p;)Ref(U1, U1 & U2, U2)(;G!) for consistent U1 and U2
-static inline crc* new_mref(const crc *proj, ty *u1, ty *u2, const crc *inj) {
-	ty *m = unify_meet_pointed(u1, u2); // instantiates nothing since U1 ~ U2
-	return new_mref_mid(proj, m, inj, ty_equal(m, u1), ty_equal(m, u2));
 }
 #else //MONOTONIC
 static inline crc* new_ref(const crc *proj, crc *c1, crc *c2, const crc *inj) {
@@ -407,16 +405,14 @@ static inline crc* new_marray_tv(const crc *proj, ty *u, const crc *inj, uint8_t
 	};
     return alloc_crc(&temp);
 }
-// (G?p;)Array(U1, M, U2)(;G!) given src (M = U1) and dst (M = U2), which is (G?p;)id(;G!) if both hold
-static inline crc* new_marray_mid(const crc *proj, ty *m, const crc *inj, uint8_t src, uint8_t dst) {
+// (G?p;)Array(U1, U1 & U2, U2)(;G!) for consistent U1 and U2, which is (G?p;)id(;G!) if U1 = U1 & U2 = U2.
+// The meet instantiates type variables in U1 and U2 (DTI) when the other side is more precise.
+static inline crc* new_marray(const crc *proj, ty *u1, ty *u2, const crc *inj) {
+	ty *m = unify_meet_pointed(u1, u2);
+	uint8_t src = ty_equal(m, u1), dst = ty_equal(m, u2);
 	if (src && dst) return new_id(proj, G_AR, 0, inj);
 	// has_tv = 1 for first aid
 	return new_marray_tv(proj, m, inj, 1, src, dst);
-}
-// (G?p;)Array(U1, U1 & U2, U2)(;G!) for consistent U1 and U2
-static inline crc* new_marray(const crc *proj, ty *u1, ty *u2, const crc *inj) {
-	ty *m = unify_meet_pointed(u1, u2); // instantiates nothing since U1 ~ U2
-	return new_marray_mid(proj, m, inj, ty_equal(m, u1), ty_equal(m, u2));
 }
 #else //MONOTONIC
 static inline crc* new_array(const crc *proj, crc *c1, crc *c2, const crc *inj) {
