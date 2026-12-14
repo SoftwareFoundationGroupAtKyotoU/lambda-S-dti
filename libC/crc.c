@@ -1204,7 +1204,7 @@ crc *make_s_coercion(ty *u1, ty *u2) {
         case TYVAR: {
             switch (u2->tykind) {
                 case DYN: return new_tv(&temp, u1, &temp_inj);
-				case TYVAR: return &crc_id;
+				case TYVAR: // distinct type variable (fall through)
                 default: cannot_unify_crc(u1, u2);
             }
         }
