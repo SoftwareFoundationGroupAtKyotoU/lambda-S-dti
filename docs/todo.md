@@ -94,7 +94,6 @@ monotonic reference/array の失敗は、実際の blame range/polarity では�
 - **C ランタイム**:
   - `make_s_coercion`（`libC/crc.c`）にも同じ制約がコメントで書かれている。
   - `capp.c` の `coerce`（middle が ⊥ を含む mref/marray の crc を値に適用したとき）と `consume`（meet の結果が ⊥ を含むとき、E-Abort2）は `blame(0, 1)` 固定。
-  - `cannot_unify_crc`（`libC/crc.c`）は `blame(0, 0)` 固定。
   - `write_from_dyn`（`libC/capp.h`）の射影はラベル 0 固定。
 
 **当面追加しない理由**: 比較対象の Grift も monotonic では blame を追跡していない（Gradual-Typing/Grift master 5fa76f8 時点）。

@@ -578,16 +578,14 @@ value cast(value x, ty *t1, ty *t2, uint32_t rid, uint8_t polarity) {			// input
 					}
 				}
 				case DYN: {
-					printf("Dyn and Dyn should be omitted by id");
-					exit(1);
+					runtime_error("bug: Dyn and Dyn should be omitted by id\n");
 				}
 			}
 		}
 		default: break;
 	}
 	
-	printf("cast cannot be resolved. t1: %d, t2: %d\n", t1->tykind, t2->tykind);
-	exit(1);
+	runtime_error("bug: cast cannot be resolved. t1: %d, t2: %d\n", t1->tykind, t2->tykind);
 }
 #else // CAST
 

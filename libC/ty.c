@@ -145,8 +145,7 @@ ty *ty_find_root(ty *t) {
 }
 
 void substituted_given(const char *f) {
-    printf("bug: SUBSTITUTED is given to %s\n", f);
-    exit(1);
+    runtime_error("bug: SUBSTITUTED is given to %s\n", f);
 }
 #endif //CAST
 

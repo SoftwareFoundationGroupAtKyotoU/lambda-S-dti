@@ -50,15 +50,14 @@ typedef arr_header arr;
 #endif
 
 #ifdef BOUNDS
-#include <stdio.h>
-#include <stdlib.h>
+#include "blame.h"
 #define BOUNDS_CHECK(a, i) do { \
     if ((uint64_t)(i) >= (uint64_t)((arr_raw*)(a))->length) { \
-        printf("index out of bound %ld\n", (long)(i)); exit(1); \
+        runtime_error("index out of bound %ld\n", (long)(i)); \
     } } while (0)
 #define ARRAY_SIZE_CHECK(n) do { \
     if ((uint64_t)(n) > UINT32_MAX) { \
-        printf("invalid array size %ld\n", (long)(n)); exit(1); \
+        runtime_error("invalid array size %ld\n", (long)(n)); \
     } } while (0)
 #else
 #define BOUNDS_CHECK(a, i) ((void)0)

@@ -52,6 +52,7 @@ let rec repl ppf lexbuf states ~config ~state =
       | Pos -> fprintf err_formatter "Blame on the expression side:\n%a@." Utils.Error.pp_range r
       | Neg -> fprintf err_formatter "Blame on the environment side:\n%a@." Utils.Error.pp_range r
       end;
+      if config.file <> None then raise (Stdlib.Stdlib_exit 1);
       state, states
     | Failure message ->
       fprintf err_formatter "Failure: %s@." message;

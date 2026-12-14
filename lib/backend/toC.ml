@@ -528,7 +528,7 @@ let rec toC_exp ~is_main ~config = function
     SDecl (PTR TY, name, Some (Malloc (PTR TY, Sizeof TY))) :: stm @ toC_exp ~is_main ~config f
   | Cls.Match (x, ms) ->
     List.fold_left (fun stm (mf, f) -> [SIf (toC_mf ~config (Var x) mf, toC_exp ~is_main ~config f, stm)])
-      [SExp (App (Var "printf", [Str "didn't match"])); SExp (App (Var "exit", [Int 1]))] (List.rev ms)
+      [SExp (App (Var "runtime_error", [Str "didn't match\\n"]))] (List.rev ms)
   | Cls.Var _ | Cls.Int _ | Cls.Float _ | Cls.Str _ | Cls.Coercion _ | Cls.Nil | Cls.Tuple _ | Cls.Ref _ | Cls.MakeArray _
   | Cls.Hd _ | Cls.Tl _ | Cls.Tget _ | Cls.Deref _ | Cls.Get _ | Cls.Length _
   | Cls.BinOp _ | Cls.Cons _ | Cls.Subst _ | Cls.Put _ | Cls.CComp _
@@ -733,7 +733,7 @@ and toC_assign ~config x f =
     SDecl (PTR TY, name, Some (Malloc (PTR TY, Sizeof TY))) :: stm @ toC_assign ~config x f
   | Cls.Match (y, ms) ->
     List.fold_left (fun stm (mf, f) -> [SIf (toC_mf ~config (Var y) mf, toC_assign ~config x f, stm)])
-      [SExp (App (Var "printf", [Str "didn't match"])); SExp (App (Var "exit", [Int 1]))] (List.rev ms)
+      [SExp (App (Var "runtime_error", [Str "didn't match\\n"]))] (List.rev ms)
 and toC_body_stmts ~config body =
   let v = KNormal.genvar "_var" in
   SDecl (VALUE, v, None) :: toC_assign ~config v body

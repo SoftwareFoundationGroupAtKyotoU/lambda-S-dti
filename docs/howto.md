@@ -43,6 +43,13 @@ lSdti file.ldti -c           # コンパイルモード（→ C → clang → �
 
 `-a` と `-b` は同時指定不可。`--monotonic`（デフォルト）と `-b` も同時指定不可。インタプリタモード（`-c` なし）では `--static`/`-h` は未実装。
 
+### blame・実行時エラーの出力先と終了コード
+
+- **blame**: どのモードでも stderr に `Blame on the expression side:` / `Blame on the environment side:` と範囲を出し、プログラムを止めて終了コード **1** で終わる。C 側は `libC/blame.c` の `blame`、インタプリタは `bin/main.ml`（ファイル実行のときだけ。標準入力の REPL は次の入力に進む）。`-c` では `Runner.build_run` が実行ファイルの終了コードを `lSdti` の終了コードとしてそのまま返す
+- **その他の実行時エラー**（libC のバグ検出 `bug: ...`、配列の範囲外、入力エラー、match 失敗）: `runtime_error`（`libC/blame.c`）で stderr に出して終了コード 1
+- どちらも stderr に書く前に stdout を flush するので、`2>&1` でまとめても出力の順序は保たれる。dotests は `2>&1` でまとめた出力を比べる。check_mutants とベンチは、終了コードが 0 以外なら失敗（ベンチは `[Skip]`）にする
+- `exit n`（`exit_ml`）は任意の終了コードで終わるので、終了コード 1 だけでは blame と区別できない。区別が必要なら stderr を見る
+
 これらの組み合わせ（`eager` × `monotonic` × `intoB` など）はインタプリタの評価戦略を切り替えるフラグで、`test/test_interpreter.ml` で網羅テスト中（[todo.md](todo.md) 参照）。
 
 ## テスト

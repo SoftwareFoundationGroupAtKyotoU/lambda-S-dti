@@ -18,8 +18,7 @@ static inline value _core_print_bool(value cls, value v) {
 	} else if (i == 0) {
 		printf("false");
 	} else {
-		printf("error:not boolean value is applied to print_bool");
-		exit(1);
+		runtime_error("error: not boolean value is applied to print_bool\n");
 	}
 	return 0;
 }
@@ -31,8 +30,7 @@ static inline value _core_print_newline(value cls, value v) {
 	if (i == 0) {
 		printf("\n");
 	} else {
-		printf("error:not unit value is applied to print_newline");
-		exit(1);
+		runtime_error("error: not unit value is applied to print_newline\n");
 	}
 	return 0;
 }
@@ -65,12 +63,10 @@ static inline value _core_read_int(value cls, value v) {
 	int64_t i = v;
 	if (i == 0) {
 		if (scanf("%ld", &retv) != 1) {
-			printf("Error: Input format error or EOF.");
-			exit(1);
+			runtime_error("Error: Input format error or EOF.\n");
 		}
 	} else {
-		printf("error:not unit value is applied to read_int");
-		exit(1);
+		runtime_error("error: not unit value is applied to read_int\n");
 	}
 	return retv;
 }
@@ -82,12 +78,10 @@ static inline value _core_read_float(value cls, value v) {
 	int64_t i = v;
 	if (i == 0) {
 		if (scanf("%lf", &retv) != 1) {
-			printf("Error: Input format error or EOF.");
-			exit(1);
+			runtime_error("Error: Input format error or EOF.\n");
 		}
 	} else {
-		printf("error:not unit value is applied to read_float");
-		exit(1);
+		runtime_error("error: not unit value is applied to read_float\n");
 	}
 	return of_double(retv);
 }
@@ -97,13 +91,11 @@ static inline value _core_read_char(value cls, value v) {
 	(void)cls;
 	int64_t i = v;
 	if (i != 0) {
-		printf("error:not unit value is applied to read_char");
-		exit(1);
+		runtime_error("error: not unit value is applied to read_char\n");
 	}
 	int c = getchar();
 	if (c == EOF) {
-		printf("Error: Input format error or EOF.");
-		exit(1);
+		runtime_error("Error: Input format error or EOF.\n");
 	}
 	return (value)c;
 }

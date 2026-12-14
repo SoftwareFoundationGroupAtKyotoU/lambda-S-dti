@@ -187,7 +187,7 @@ static int eq_crc(const crc *a, const crc *b) {
 
 static void intern_table_alloc(uint32_t size) {
     intern_table = (crc**)GC_MALLOC(sizeof(crc*) * size);
-    if (!intern_table) { printf("Fatal: intern_table allocation failed\n"); exit(1); }
+    if (!intern_table) runtime_error("Fatal: intern_table allocation failed\n");
     intern_size = size;
     intern_count = 0;
 }
@@ -262,7 +262,7 @@ static inline void ensure_compose_cache(void) {
     // アドレス再利用でダングリングポインタになったことがある。has_tv == 0 の crc を create_new_crc 以外の
     // 経路で作るコードを足すと、この不変条件が壊れるので注意。
     compose_cache = (compose_cache_entry*)calloc(CACHE_SIZE, sizeof(compose_cache_entry));
-    if (!compose_cache) { printf("Fatal: compose_cache allocation failed\n"); exit(1); }
+    if (!compose_cache) runtime_error("Fatal: compose_cache allocation failed\n");
 }
 #endif //COMPOSE_CACHE
 
@@ -446,8 +446,7 @@ static inline crc *new_bot(const crc *proj, const ground_ty g, const uint16_t si
 #ifdef MONOTONIC
 static void tybot_given(const char *f) __attribute__((noreturn));
 static void tybot_given(const char *f) {
-	printf("⊥ is given to %s\n", f);
-	exit(1);
+	runtime_error("bug: ⊥ is given to %s\n", f);
 }
 #endif
 
@@ -511,8 +510,7 @@ crc *normalize_tv(crc *c) {
 		}
 		case TYVAR: return c;
 		case DYN: {
-			printf("tydyn is substituted to tyvar (in normalize_tv)\n");
-			exit(1);
+			runtime_error("bug: tydyn is substituted to tyvar (in normalize_tv)\n");
 		}
 		#ifdef MONOTONIC
 		case TYBOT: tybot_given("normalize_tv");
@@ -994,8 +992,7 @@ crc* compose(crc *c1, crc *c2) {
 #ifdef MONOTONIC
 static void cannot_unify_crc(ty *u1, ty *u2) __attribute__((noreturn));
 static void cannot_unify_crc(ty *u1, ty *u2) {
-	printf("cannot_unify; %d ~ %d", u1->tykind, u2->tykind);
-	blame(0, 0);
+	runtime_error("bug: cannot unify %d ~ %d in make_s_coercion\n", u1->tykind, u2->tykind);
 }
 
 // Element coercions of a tuple coercion are first built in a stack buffer; only
@@ -1368,7 +1365,7 @@ crc *make_s_coercion_from_ground(ground_ty g, ty *u2) {
 			case G_CHAR: return &crc_inj_CHAR;
 			case G_STRING: return &crc_inj_STRING;
 			case G_DUMMY: return &crc_inj_DUMMY;
-			default: exit(1);
+			default: runtime_error("bug: make_s_coercion_from_ground: unexpected ground type %d\n", g);
 		}
 	} else {
 		return &crc_id;
