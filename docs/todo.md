@@ -4,15 +4,19 @@
 経緯は [history.md](history.md)、使い方は [howto.md](howto.md) を参照。
 
 新しく着手する前に、まず `git log` と `dune runtest`/`compile_test/dotests.sh` を実行して以下がまだ有効か確認すること（実装は git log の方が正しい）。
-このリストは `grep -rn "TODO\|FIXME\|yet"` で拾えるものを中心に棚卸ししたもの（初出 2026-08-08、行番号は 2026-09-19 時点のものに更新済み）。
+このリストは `grep -rn "TODO\|FIXME\|yet"` で拾えるものを中心に棚卸ししたもの（初出 2026-08-08、行番号は 2026-12-11 時点のものに更新済み）。
 
 ---
 
-## 型のhash consing
-mref, marrayのcoercionのhash consing導入に必須
-単純に実装しようとすると、DTIの実装の変更が必須
+## mref/marray の coercion の hash consing（`has_tv` の応急処置と型の hash consing）
 
-- 背景: monotonic の `C_REF`/`C_ARRAY` の crc は `ty*` をキーに持ち、`intern_table` はポインタで比較する。`unify_meet_pointed`（libC/ty.c）は複合型を毎回新しく確保し、DTI で解決された型も型変数ごとに別ノードになるため、型を正規化しないとキーが一致せず intern が効かない。現状は `new_mref`/`new_marray` で `has_tv = 1` に固定しており（安全側）、mref/marray の crc は intern も compose cache も使われない
+monotonic ref/array の crc（`C_REF`/`C_ARRAY`）は、今は intern も compose cache も使われない。使えるようにするには、段階的に次の 2 つが要る。
+
+**1. `has_tv` を正しく計算する**: `libC/crc.c` の `new_mref`/`new_marray` は、キーの型 `u` が型変数を含むかを見ずに、安全側に倒して常に `has_tv = 1` にしている（`new_mref_tv`/`new_marray_tv` に 1 を渡す。`normalize_tv` の `TYREF`/`TYARRAY` も同じ）。has_tv = 0 になるのは、toC が出力した static crc（型変数を含まないもの）どうしを `compose` したときだけ。`new_mref` の時点で `u` を `ty_find` しながら辿り、型変数が残っていなければ `has_tv = 0` にすれば、実行時の mref/marray crc も hash-consing の対象にできる。型を辿るコストとの兼ね合いなので、ベンチで効果を確かめてから入れる。
+
+**2. 型そのものを hash cons する**: intern 表は mref/marray のキーを型のポインタで比較する（`hash_crc`/`eq_crc`）ので、1 だけでは構造が同じでもポインタが違う型は共有されない。`compose_mkey` と同じ発想で、has_tv = 0 のキーを代表のポインタに寄せる（Dyn・base 型なら `ty.c` の static な `tydyn`/`tyint` などを使う）。複合型まで寄せるには型の hash consing が必要で、単純に実装しようとすると DTI の実装の変更が要る。型の hash consing の検討の記録:
+
+- 型を正規化しないとキーが一致しない理由: `unify_meet_pointed`（libC/ty.c）は、子がどちらかの引数と同じならその引数を返すが、それ以外は複合型を新しく確保する。DTI で解決された型も型変数ごとに別ノードになる
 - 一度試した実装（取り消し済み）: `ty` に `has_tv` を持たせ、`has_tv == 0` の型を crc と同じ方式の表で intern する（`alloc_ty`、static な型は `set_static_tys` で登録）
 - 問題点: `dti` は複合型の子を `newty()` で作って後から上書きし、基本型にも `*tv = tyint` のコピーで解決する。そのため親の `has_tv` が DTI 後も 1 のまま残り、子も正規ノードにならない。crc の `recompute_has_tv` のように1段見るだけでは足りず（`X := [Y]`, `Y := Y1 -> Y2` など2段以上ネストすると 0 に落ちない）、毎回部分木を再帰的に辿る必要がある
 - toC 側も揃っていない: crc は局所的なもの（crctmp）も `alloc_crc` を通すが、ty の `SetTy` は `GC_MALLOC` して直接代入するだけで生成の入口がない。型を hash cons するなら crc と同じ「テンプレート + `alloc_ty`」に揃えるのがよい（`create_new_ty` がタプル配列をコピーすれば `heap_tuple_arr` も不要）
@@ -20,7 +24,7 @@ mref, marrayのcoercionのhash consing導入に必須
 
 ## 小さい heap での計測アーティファクト（仕組みは判明、既定 8MB で回避）
 
-ML 側のベンチ driver は 1 プロセスで全 mutant を順に計測する（`Bench_compiler.generate_bench_sources`）。初期 heap が小さいと、GC の回数が型や cast と無関係な理由で変わり、計測値が大きく動く。ベンチの既定 heap は 8MB（`Bench_config.default_heap_size`、`--heap-size` で変更可、grift 側にも `-m` で同じ値）。
+ML 側のベンチ driver は 1 プロセスで全 mutant を順に計測する（`Bench_compiler.generate_bench_sources`）。初期 heap が小さいと、GC の回数が型や cast と無関係な理由で変わり、計測値が大きく動く。ベンチの既定 heap は 8MB（`Bench_config.default_heap_kb`、`--heap-size` で変更可、grift 側にも `-m` で同じ値）。
 
 **2026-09-28 に分かったこと**（診断 driver で mutant を単独実行し、GC 回数・GC 後の生存量・ページフォルトを計測）:
 - Boehm は heap が小さいうちは「生存データ量 ÷ free_space_divisor」を確保するごとに GC する。そのため、保守的 GC が古い配列を偽参照で残す（生存量が増える）と、GC の間隔が広がり回数が減って**速くなる**。以前ここに書いた「残ったデータが原因とも言い切れない」はこれで説明がつく（残る方が GC が少ない）。
@@ -77,6 +81,8 @@ ML 側のベンチ driver は 1 プロセスで全 mutant を順に計測する�
 
 個々の新しい型ごとに ground tag を1つずつ消費するのをやめ、「boxed／拡張型」を表す **共通の1つの ground tag** を用意し、その中身（ヒープ確保したオブジェクトの先頭）に実際の型を示す小さな種別フィールドを持たせる2段構成にする。こうすれば、3bit の ground tag 空間を増やさずに任意個の「低頻度・後発の型」を追加できるようになる（float 含め今後増える型はすべてこの Boxed タグ配下に统合する運用も考えられる）
 
+**2026-12-11 時点で一部実装済み**: 値のポインタタグ（`libC/capp.h` の `ptag`、3bit）には `PTAG_BOXED` があり、float と string がこれを共有している（中身の先頭の `boxed_kind` で区別。`63fad71`/`1b1f9b4`）。bool/unit/char も `PTAG_BOOL_UNIT_CHAR` を共有している。`ptag` の 8 値はすべて使用中なので、型を足すなら `PTAG_BOXED` の下に `boxed_kind` を足す。残っている作業は、この運用をドキュメントに書くことと、`ground_ty`（`G_*`。crc や DTI で使う型の識別子で、ビット数の制約はない）との対応を整理すること。
+
 ## NaN Tagging による再実装の検討
 
 現在の「ポインタ/整数の下位ビットを盗んでタグ化する」方式を、IEEE754 の double が持つ NaN のペイロードビット（quiet NaN で約51bit）を使ってタグと小さな payload を埋め込む「NaN タギング」方式に置き換えることを、より抜本的な将来の再設計として検討する。JS エンジン（V8 の Smi/HeapObject、JavaScriptCore の NaN-boxing 等）で使われる手法で、ポインタか即値かを下位ビットで判別する現行方式より柔軟に型を詰め込める可能性がある。ただし `value` の表現（`libC/types.h:42` の `typedef intptr_t value;`）や `tag_value`/`untag_value`/`cast`/`coerce` 全体に及ぶ大規模な再設計になるため、実際に着手するかどうかは別途判断する
@@ -85,16 +91,16 @@ ML 側のベンチ driver は 1 プロセスで全 mutant を順に計測する�
 
 方針・議論は [issue #8](https://github.com/SoftwareFoundationGroupAtKyotoU/lambda-S-dti/issues/8) を参照。
 
-monotonic reference/array の失敗は、実際の blame range/polarity ではなく `Utils.Error.dummy_range, Pos`（C ランタイムでは `blame(0, 1)` や `blame(0, 0)`。range id 0 は実際には最初に登録された range なので、表示される位置は無関係）で報告している。
+monotonic reference/array の失敗は、実際の blame range/polarity ではなく `Utils.Error.dummy_range, Pos`（C ランタイムでは `blame(0, 1)`。range id 0 は実際には最初に登録された range なので、表示される位置は無関係）で報告している。
 
 - **インタプリタ**:
   - deref/subst/get/put（`GetExp`/`PutExp`/`DerefExp`/`SubstExp`）の monotonic 経路が `make_s_coercion` を呼ぶとき。
   - `consume`（psi の処理）が meet に失敗したとき。
 - **`coerce`**（`lib/interpreter/eval.ml`）: middle に ⊥ を含む `CMRef`/`CMArray`（`Ref(U1, U⊥, U2)`）を値に適用したとき。
 - **C ランタイム**:
-  - `make_s_coercion`（`libC/crc.c`）にも同じ制約がコメントで書かれている。
   - `capp.c` の `coerce`（middle が ⊥ を含む mref/marray の crc を値に適用したとき）と `consume`（meet の結果が ⊥ を含むとき、E-Abort2）は `blame(0, 1)` 固定。
   - `write_from_dyn`（`libC/capp.h`）の射影はラベル 0 固定。
+  - なお `make_s_coercion` の一致しない組（`cannot_unify_crc`）は、以前は `blame(0, 0)` だったが、不変条件のもとで到達しないのでバグ用の停止（`runtime_error`）に変えた（`ddbfc8a`）。blame ラベルの問題ではない。
 
 **当面追加しない理由**: 比較対象の Grift も monotonic では blame を追跡していない（Gradual-Typing/Grift master 5fa76f8 時点）。
 - 固定のメッセージを出すだけ: `"Monotonic references do not currently track blame"` / `"inconsistent types"` / `"Monotonic ref write error"`。
@@ -107,16 +113,16 @@ monotonic reference/array の失敗は、実際の blame range/polarity では�
 ## `--static`/`--hash`/`--tvs_opt` の未対応の組み合わせ
 
 - `lib/config.ml:33,35,37,39` — `--hash`/`--static`/tvs 最適化はコンパイルモード専用で、インタプリタ実行時に指定すると `NotImplemented` で `failwith` する
-- `lib/backend/static_manage.ml:150` — `--static` モードで `TyCoercion` 型が来ると未対応（`Static_manage_bug "yet"`）
-- `lib/backend/static_manage.ml:268` — `--static` モードで `CFail` coercion が来ると未対応（`Static_manage_bug "yet"`）
+- `lib/backend/static_manage.ml:162` — `--static` モードで `TyCoercion` 型が来ると未対応（`Static_manage_bug "yet"`）
+- `lib/backend/static_manage.ml:274` — `--static` モードで `CFail` coercion が来ると未対応（`Static_manage_bug "yet"`）
 
 ## CFail / 想定外の coercion・型が toC まで到達すると不親切なエラーになる
 
-`lib/typing/typing.ml:345`（`type_of_coercion (CFail _) = assert false`）と同様の問題が `toC.ml` にも複数箇所ある。いずれも「通常の経路には現れない想定」だが、意図しない経路で来た場合にデバッグしづらいエラーメッセージになる。
+`lib/typing/typing.ml:353`（`type_of_coercion (CFail _) = assert false`）と同様の問題が `toC.ml` にも複数箇所ある。いずれも「通常の経路には現れない想定」だが、意図しない経路で来た場合にデバッグしづらいエラーメッセージになる。
 
-- `lib/backend/toC.ml:71` — `toC_tycontent` が未知の `ty` パターンで `ToC_bug "toC_content yet"`
-- `lib/backend/toC.ml:225` — `toC_crc` が `CFail` で `ToC_bug "toC_crc yet"`
-- `lib/backend/toC.ml:354` — `set_ty` が未知の `ty` パターンで `ToC_bug "set_ty yet"`
+- `lib/backend/toC.ml:78` — `toC_tycontent` が未知の `ty` パターンで `ToC_bug "toC_content yet"`
+- `lib/backend/toC.ml:286` — `toC_crc` が `CFail` で `ToC_bug "toC_crc yet"`
+- `lib/backend/toC.ml:420` — `set_ty` が未知の `ty` パターンで `ToC_bug "set_ty yet"`
 
 ## `let (a,b,c) = e in ...` タプルパターン束縛のパターン変数は単相
 
@@ -125,14 +131,6 @@ monotonic reference/array の失敗は、実際の blame range/polarity では�
 （`let (f, g) = (id, id) in (f 1, g true)` のように別々のパターン変数を1回ずつ使うだけなら単相でも問題なく通る。単相性が実際に問題になるのは `let (f, g) = (id, id) in (f 1, f true)` のように同じパターン変数を複数の型でインスタンス化しようとしたとき。）
 
 対応する場合は `env_of_mf`/`MatchExp` の型付け側でブランチごとに generalize するよう変更する必要があり、`match` 全体の意味論に関わる別の大きな変更になる。現状は既知の制限として受容している（回帰テストは `test/test_typing.ml` を参照）。
-
-## monotonic ref/array coercion の `has_tv` が応急処置のまま
-
-`libC/crc.c` の `new_mref`/`new_marray` は、キーの型 `u` が型変数を含むかを見ずに、安全側に倒して常に `has_tv = 1` にしている（`new_mref_tv`/`new_marray_tv` に 1 を渡す）。has_tv = 0 になるのは、toC が出力した static crc（型変数を含まないもの）どうしを `compose` したときだけ。そのため実行時に作る mref/marray の crc は intern されず、compose cache にも載らない。
-
-`new_mref` の時点で `u` を `ty_find` しながら辿り、型変数が残っていなければ `has_tv = 0` にすれば、実行時の mref/marray crc も hash-consing の対象にできる。型を辿るコストとの兼ね合いなので、ベンチで効果を確かめてから入れる。
-
-その際、intern 表は mref/marray のキーを型のポインタで比較する（`hash_crc`/`eq_crc`）ので、構造が同じでもポインタが違う型は共有されない。`compose_mkey` と同じ発想で、has_tv = 0 のキーを代表のポインタに寄せる（Dyn・base 型なら `ty.c` の static な `tydyn`/`tyint` などを使う。複合型まで寄せるなら型の hash-consing が必要）と効果が上がる。複合型まで寄せる方法は、上の「型のhash consing」の節を参照。
 
 ## alt モードの funcD 入口の恒等判定（I6）を呼び出し側の情報で省く
 
@@ -201,11 +199,11 @@ mutation 後プログラムがインタプリタで評価まで通るかの回�
 ## その他の小さな TODO（旧リストから継続）
 
 - **`Cls.Cast` 周りの base_inj/base_proj シングルトン化**（旧 TODO）は、ショートサーキット最適化（インライン展開でディスパッチを消す方式）によって実質的に置き換えられた。まだ性能が問題になる場合のみ再検討する。
-- `lib/frontend/lexer.mll:113` — コメントが閉じられないまま EOF に達した場合、`Format.eprintf` で警告を出すのみで例外を送出していない。
+- `lib/frontend/lexer.mll:147,155` — コメント・文字列が閉じられないまま EOF に達した場合、`Format.eprintf` で警告を出すのみで例外を送出していない。
 - `lib/utils/utils.ml:56` — `Utils.Lexing` モジュールの存在意義が不明なコードに `(* TODO: why does it exist? *)` が付いたまま。
-- `lib/utils/pp.ml:85` — `gt_binop`（演算子の pretty-print 用の優先順位比較）に `(* TODO: replace to level *)`。優先順位を表す `level` のようなものに置き換えたいという意図と思われるが未着手。
+- `lib/utils/pp.ml:89` — `gt_binop`（演算子の pretty-print 用の優先順位比較）に `(* TODO: replace to level *)`。優先順位を表す `level` のようなものに置き換えたいという意図と思われるが未着手。
 - `bin/main.ml:28` — ファイルモード実行時、プログラムが正しく書けていなくてもコンパイルが通ってしまうことがある（例: `bad.ml`）。原因未調査。
-- `lib/utils/resources.ml:19` — `LSDTI_ROOT_DIR` による project root の上書きがコメントアウトされているのに、root が見つからないときのエラーメッセージは「`LSDTI_ROOT_DIR` を設定せよ」と案内している。上書きを復活させるか、メッセージを `dune install` を促すものに直す。
+- `lib/utils/resources.ml:19` — `LSDTI_ROOT_DIR` による project root の上書きがコメントアウトされているのに、root が見つからないときのエラーメッセージは「`LSDTI_ROOT_DIR` を設定せよ」と案内している。上書きを復活させるか、メッセージを `dune install` を促すものに直す。復活させると、compile_test を作業ツリーのビルドで回せるようになる（[review.md](review.md) 2.1）。
 - `libC/capp.c` の `coerce` 内（monotonic ref/array を即時に変換した直後）の `consume()` 2 か所は、toC が出力する Subst/Put と違って `consume_pending()` になっていない。意味は同じなので、揃えるかどうかは任意。
 - `libC/crc.c` の compose cache は GC のスキャン対象外で、「has_tv == 0 の crc は intern 済みか static」という不変条件をコメントだけで守っている（`ensure_compose_cache`）。has_tv == 0 の crc を `alloc_crc` 以外の経路で作るコードを足すと黙って壊れるので、デバッグビルドで検査する仕組みを検討する。
 - `compile_test/dotests.sh` のオプション一覧に hash-consing（`-h`）を有効にした組み合わせがない。HASH モードは `compile_test/mutation_test.sh` の 9 プログラムでしか検証されていない。
@@ -214,7 +212,7 @@ mutation 後プログラムがインタプリタで評価まで通るかの回�
 
 `lib/backend/toC.ml` の `make_s_coercion_call`（静的型 u に合わせて、実行時型 rtti を辿る crc 生成コードをコンパイル時に展開する）に残っている改善候補（2026-09-27 に検討）。
 
-- **ref/array 要素の読み出しは実質恒等かもしれない**: 中身が `TyRef`/`TyArray` のとき、読み出しの coercion は `make_s_coercion` の REF→REF / ARRAY→ARRAY 分岐で、格納されている ref の実行時型と静的型 T の `meet` を取る。monotonic の不変条件（外側の実行時型は、どのビューの静的型と比べても同じかより精密で、格納値自身の実行時型はさらにそれと同じかより精密）が成り立つなら、この meet は何も変えないので、`coerce` を呼ばずに値をそのまま返せる。ただし、型変数（`TYVAR`/`SUBSTITUTED`）が絡む場合（DTI で後から解決される型を含むとき）にも成り立つかは未確認。確認できれば、`toC.ml` の `make_s_coercion_call` で中身が `TyRef`/`TyArray` の読み出しを恒等として扱える
+- **ref/array 要素の読み出しは実質恒等にできる見込み**: 中身が `TyRef`/`TyArray` のとき、読み出しの coercion は `make_s_coercion` の REF→REF / ARRAY→ARRAY 分岐で、格納されている ref の実行時型と静的型 T の `meet` を取る。monotonic の不変条件（外側の実行時型は、どのビューの静的型と比べても同じかより精密で、格納値自身の実行時型はさらにそれと同じかより精密）から、この meet は格納値の型を変えない。型変数が絡む場合も、2026-12-11 に `compile_test/original/{ref,array}/tv_*.ml` と全ベンチの mutant にプローブを入れて確かめた（[review.md](review.md) 第 1 節）: アクセス中の DTI は一度も起きず、REF→REF が恒等の crc にならなかったのは `tv_nested_ref.ml` だけで、それも `mid_eq_src = 1`（middle = 格納値の rtti）なので格納値に対しては何も変えなかった。残作業は、`toC.ml` の `make_s_coercion_call` で中身が `TyRef`/`TyArray` の読み出しを恒等として扱う実装と、そのベンチでの効果の確認
 - **複合型分岐の `rtti == DYN` の枝がデッドかどうか**: `Some u` になるのは u が Dyn を含む非静的型のとき（`translate.ml` の `is_static_type`）で、上の不変条件なら rtti の最外は u と同じ型構成子になるはず。`TyList`/`TyTuple`/`TyFun` の `DYN` 分岐（`dyn_branch`）が実際に通るかは、上と同じく型変数絡みを含めた確認が要る
 - **「u 専用の読み書き関数」を生成する案は効果が小さい見込み**: `read_to_dyn`/`write_from_dyn`（`libC/capp.h`）を一般の u に広げる案を検討した。crc を割り当てずに済むのは、値がその場で決まる即値（Dyn・基底型）の位置だけで、そこは既存の関数ですでにカバーされている。関数や lazy なリスト・タプルは遅延ラッパーが必要なので、crc（相当）の割り当ては避けられない。静的型が基底型の場合は `None` 経路（直接アクセス）になるので、トップレベルで基底型専用の関数が呼ばれることもない。やるなら、ベンチで `make_s_coercion_call` 経路の割合を見てから判断する
 
@@ -316,15 +314,15 @@ Grift（`rt_dyn_mvec_ref`）は 2 と 3 だけを数える。Grift の cast-prof
 - （libC）プロキシに「前回の継続 k とその合成結果」を 1 エントリ覚えさせ、呼ぶたびの compose をなくす（v3 の一部）
 - （libC）汎用の `apply_coerce` に、基底型の射影と注入（`int?;int!` など）の高速経路を足す（v4）
 - 型引数の受け渡し（v2、約 8.5ms）が、この実装で多相に固有なコスト。型変数は DTI とキャッシュのキーに必要なので単純には外せない。カリー化した部分適用のたびにクロージャを割り当てること自体を減らす（uncurry する）ほうが効きそう。時間の大半がコピーではなく割り当て量（GC）だというのは未確認
-- 型の hash consing（上の「型のhash consing」の節）との関係: キーを生のポインタではなく解決後の型の正規ノードにすれば、「呼ぶたびに新しい型変数が、毎回同じ型に解決される」場合もヒットするようになる。ただし、そのテンプレートの `alloc_crc` より前に解決されている必要があり、今のベンチでは伸びしろは小さい見込み
+- 型の hash consing（上の「mref/marray の coercion の hash consing」の節）との関係: キーを生のポインタではなく解決後の型の正規ノードにすれば、「呼ぶたびに新しい型変数が、毎回同じ型に解決される」場合もヒットするようになる。ただし、そのテンプレートの `alloc_crc` より前に解決されている必要があり、今のベンチでは伸びしろは小さい見込み
 
 ## テストの TODO（コメントアウトされたまま復活していないケース）
 
 以下のテストファイルに、期待値の記述が難しい／未対応機能のためコメントアウトされたままの `(* TODO: ... *)` ケースが残っている。個々の内容は各ファイルを参照。
 
 - `test/test_pp.ml:145,165,168,171,172`
-- `test/test_typing.ml:165`
-- `test/test_translate.ml:27,40`
+- `test/test_typing.ml:183`
+- `test/test_translate.ml:28,41`
 
 ---
 

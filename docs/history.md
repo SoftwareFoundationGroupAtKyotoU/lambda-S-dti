@@ -7,13 +7,21 @@
 
 ---
 
+## レビューの指摘への対応: blame の終了コード、到達しない分岐の停止、型変数の ref/array テスト — `076fbc1`/`ddbfc8a`/`df89073`（2026-12-11〜14）
+
+2026-12-11 のコード通読（[review.md](review.md)）で見つけたもののうち、次を対応した。
+
+- **libC の整理**（`076fbc1`）: `ty *newty(void)` のプロトタイプ、`ty_equal` の未使用変数の削除、`new_mref_mid`/`new_marray_mid` を `new_mref`/`new_marray` に畳み込み（コメントの「instantiates nothing since U1 ~ U2」は誤りで、meet は型変数を DTI しうる）
+- **blame の出力先と終了コード**（`ddbfc8a`）: C ランタイムの blame は stdout に出して `exit(0)` し、インタプリタは stderr に出してファイル実行でも続きを評価していた。どのモードでも stderr に出して終了コード 1 で止まるように揃えた（仕様は [howto.md](howto.md) の「blame・実行時エラーの出力先と終了コード」）。blame は理論上の正当な結果だが、プロセスとしては「値を返して終わった」わけではないので非 0 にした（Grift も `exit(1)`。ただし Grift は stdout に出す）。libC のバグ検出・範囲外アクセス・入力エラー・match 失敗は `runtime_error`（`blame.c`、stdout を flush してから stderr、`exit(1)`）にまとめた。`make_s_coercion` の一致しない組（`cannot_unify_crc`）は `blame(0, 0)` からバグ用の停止に変えた（呼び出し元が一致する組しか渡さないので、来るのは不変条件が壊れたときだけ）
+- **型変数を rtti に含む ref/array**（`df89073`）: 別のビューから読み書きするテスト 9 本（`compile_test/original/{ref,array}/tv_*.ml`）を足し、libC にプローブを入れて全ベンチの mutant も流して、`make_s_coercion` の `TYVAR`/`TYVAR`・`to_ground`/`from_ground` に未解決の型変数が来ないことを確かめた（ビューへのキャストの meet で DTI されるため）。黙って恒等を返していた `TYVAR`/`TYVAR`（X ≠ Y）は `cannot_unify_crc` に落とした。`to_ground`/`from_ground` は検査を足さず、ポインタ比較のままにした
+
 ## `--static` 時に不要な monotonic dummy range を登録しないように — `5abbac7`（2026-09-19）
 
 `toC_program` が `--static` 指定時にも `monotonic_dummy_range`（後述）を無条件で `RangeManager` に登録していたのを、非 static 時のみに修正。合わせて `compile_test/dotests.sh` の並列実行時競合対策（出力バイナリ名がファイルパス+オプションのみのハッシュのため、同じ組み合わせのテストが同時に走ると衝突する）に `Text file busy` エラーも捕捉してリトライするよう追加。
 
 ## deref/subst/get/put 向けの効率的な coercion 生成パス — `46a5692`（2026-09-19）
 
-monotonic reference/array の `Deref`/`Subst`/`Get`/`Put` は、それまでランタイムの `make_s_coercion`（C 関数、実行時型情報 `ty*` の木を毎回たどって `crc` を組み立てる）を毎アクセス呼んでいた。この commit で `toC.ml` に `make_s_coercion_call` を追加し、静的に分かっている片方の型 `u`（ITGL の型注釈から来る）をコンパイル時に再帰的に分解し、`TyDyn` との合流点（実行時 RTTI のタグ判定が必要な葉）だけ `make_s_coercion_from_dyn`/`_to_dyn` 等の専用 C 関数へ、残りは `wrap_list`/`wrap_tuple`/`wrap_fn` で直接組み立てる C コードを生成するように変更（[Phase H の「capp のショートサーキット最適化」](history/phase-h-ref-array-bench-refactor.md)と同じ「静的に分かる部分をインライン展開し、動的な葉だけ実行時ディスパッチに落とす」設計）。`libC/crc.c`/`crc.h` に対応する `make_s_coercion_from_ground`/`to_ground`/`from_mref`/`to_mref`/`from_marray`/`to_marray` 等の分解済み API を追加。
+monotonic reference/array の `Deref`/`Subst`/`Get`/`Put` は、それまでランタイムの `make_s_coercion`（C 関数、実行時型情報 `ty*` の木を毎回たどって `crc` を組み立てる）を毎アクセス呼んでいた。この commit で `toC.ml` に `make_s_coercion_call` を追加し、静的に分かっている片方の型 `u`（ITGL の型注釈から来る）をコンパイル時に再帰的に分解し、`TyDyn` との合流点（実行時 RTTI のタグ判定が必要な葉）だけ `make_s_coercion_from_dyn`/`_to_dyn` 等の専用 C 関数へ、残りは `wrap_list`/`wrap_tuple`/`wrap_fn` で直接組み立てる C コードを生成するように変更（[Phase H の「capp のショートサーキット最適化」](history/phase-h-ref-array-bench-refactor.md)と同じ「静的に分かる部分をインライン展開し、動的な葉だけ実行時ディスパッチに落とす」設計）。`libC/crc.c`/`crc.h` に対応する `make_s_coercion_from_ground`/`to_ground`/`from_mref`/`to_mref`/`from_marray`/`to_marray` 等の分解済み API を追加。（`from_mref`/`to_mref`/`from_marray`/`to_marray` は後に `d216d06` で削除）
 
 ## suspend フラグの導入・`toplevel_coerce_*` → `apply_coerce_*` リネーム — `4de44a7`（2026-09-18）
 

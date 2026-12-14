@@ -8,6 +8,7 @@ Space-efficient coercion による動的型推論（DTI）を特徴とする。
 - **[docs/howto.md](docs/howto.md)** — ビルド・実行・テストの手順、CLI オプション
 - **[docs/history.md](docs/history.md)** — これまでの実装の変遷
 - **[docs/todo.md](docs/todo.md)** — 現在の残作業
+- [docs/review.md](docs/review.md) — コード通読で見つけた不備・最適化候補（2026-12-11、未整理のメモ。todo.md と重複しないもの）
 - [README.md](README.md) — 言語仕様の基本構文リファレンス（外部向け）
 - [memo.md](memo.md) — 著者のベンチマーク分析用の生の研究ノート
 
